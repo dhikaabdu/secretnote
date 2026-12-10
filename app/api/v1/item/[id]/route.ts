@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { itemApi } from "@/lib/api/item-service";
 
 type RouteContext = {
@@ -11,10 +12,18 @@ export async function GET(request: Request, { params }: RouteContext) {
 
 export async function PATCH(request: Request, { params }: RouteContext) {
   const { id } = await params;
-  return itemApi.patch(request, id);
+  const response = await itemApi.patch(request, id);
+  if (response.ok) {
+    revalidateTag("item", "max");
+  }
+  return response;
 }
 
 export async function DELETE(request: Request, { params }: RouteContext) {
   const { id } = await params;
-  return itemApi.delete(request, id);
+  const response = await itemApi.delete(request, id);
+  if (response.ok) {
+    revalidateTag("item", "max");
+  }
+  return response;
 }

@@ -237,6 +237,31 @@ paths:
           $ref: "#/components/responses/Problem"
         "500":
           $ref: "#/components/responses/Problem"
+  /api/v1/cuaca:
+    get:
+      operationId: ambilCuaca
+      summary: Mendapatkan cuaca terkini untuk koordinat default
+      security: []
+      responses:
+        "200":
+          description: Cuaca terkini
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - suhuC
+                  - waktu
+                properties:
+                  suhuC:
+                    type: number
+                  waktu:
+                    type: string
+                example:
+                  suhuC: 31.2
+                  waktu: "2026-10-16T15:30"
+        "503":
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     sessionCookie:
