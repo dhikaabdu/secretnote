@@ -93,7 +93,7 @@ Relasi antardata:
 Pengujian dilakukan menggunakan data sintetis untuk memverifikasi operasi CRUD dan relasi antardata.
 
 Hasil pengujian terakhir:
-- 10 skenario CRUD dan relasi PostgreSQL berhasil.
+- 10 skenario CRUD dan relasi PostgreSQL berhasil (11 test tercatat oleh Node.js Test Runner).
 - 9 skenario validasi Note berhasil.
 - Pengujian dilakukan menggunakan Node.js Test Runner dan Prisma Client.
 
@@ -112,6 +112,92 @@ npx prisma generate --config prisma-app.config.ts
 npx prisma migrate status --config prisma-app.config.ts
 npx prisma migrate dev --config prisma-app.config.ts
 ```
+## 3.2 Implementasi Tugas 3 — REST API dan Keamanan Aplikasi (v0.3)
+
+Pada milestone ketiga, SecretNote dikembangkan dengan menyediakan REST API, integrasi layanan eksternal, serta penguatan mekanisme autentikasi dan otorisasi aplikasi.
+
+### A. Implementasi REST API
+
+REST API dikembangkan menggunakan Next.js App Router dengan pemrosesan data melalui Prisma ORM dan PostgreSQL.
+
+Endpoint yang tersedia:
+
+| Endpoint | Method | Fungsi |
+|---|---|---|
+| `/api/v1/notes` | GET | Menampilkan daftar catatan milik pengguna yang sedang login. |
+| `/api/v1/notes` | POST | Membuat catatan baru. |
+| `/api/v1/notes/{id}` | GET | Menampilkan detail catatan milik pengguna. |
+| `/api/v1/notes/{id}` | PATCH | Memperbarui catatan milik pengguna. |
+| `/api/v1/notes/{id}` | DELETE | Menghapus catatan milik pengguna. |
+| `/api/v1/references` | GET | Mencari referensi pengetahuan dari Wikipedia bahasa Indonesia. |
+| `/api/v1/admin/users` | GET | Menampilkan daftar pengguna khusus ADMIN. |
+
+Seluruh endpoint yang memerlukan autentikasi memanfaatkan session pengguna. Operasi terhadap catatan menerapkan pemeriksaan kepemilikan berdasarkan identitas pengguna dari session, bukan berdasarkan user ID yang dikirimkan oleh client.
+
+### B. Standar Respons API
+
+API menggunakan format Problem Details berdasarkan RFC 9457 untuk menyampaikan informasi kesalahan secara konsisten.
+
+Status HTTP yang digunakan antara lain:
+
+- `200 OK`: permintaan berhasil.
+- `201 Created`: data berhasil dibuat.
+- `204 No Content`: data berhasil dihapus.
+- `400 Bad Request`: format permintaan tidak valid.
+- `401 Unauthorized`: autentikasi diperlukan atau session tidak valid.
+- `403 Forbidden`: pengguna tidak memiliki izin.
+- `404 Not Found`: data tidak ditemukan atau bukan milik pengguna.
+- `422 Unprocessable Content`: input tidak memenuhi validasi.
+- `500 Internal Server Error`: terjadi kesalahan internal.
+- `503 Service Unavailable`: layanan eksternal tidak tersedia.
+
+Respons kesalahan menggunakan media type `application/problem+json`.
+
+### C. Integrasi Layanan Eksternal
+
+SecretNote mengintegrasikan Indonesian Wikipedia REST API sebagai sumber referensi pengetahuan.
+
+Fitur pencarian referensi tersedia melalui endpoint:
+
+`GET /api/v1/references?query={kata_kunci}`
+
+Hasil pencarian dapat digunakan pengguna sebagai referensi tambahan ketika membuat catatan. Informasi referensi yang dipilih dapat ditambahkan ke isi catatan tanpa menggantikan konten yang telah ditulis.
+
+Komponen pencarian menyediakan status loading, pesan kesalahan, kondisi hasil kosong, dan hasil pencarian.
+
+### D. Autentikasi dan Otorisasi
+
+Aplikasi menerapkan dua role pengguna:
+
+- **ADMIN:** memiliki akses ke halaman administrasi dan pengelolaan pengguna.
+- **USER:** memiliki akses terhadap fitur catatan sesuai hak akses pengguna.
+
+Pengamanan dilakukan pada sisi server melalui pemeriksaan session dan role. Selain itu, setiap operasi baca, ubah, dan hapus catatan memeriksa kepemilikan data berdasarkan user ID dari session aktif.
+
+Pengelolaan session mencakup:
+- Token session acak menggunakan `node:crypto`.
+- Penyimpanan hash token session pada database.
+- Pemeriksaan masa berlaku session.
+- Cookie dengan atribut HttpOnly, SameSite, dan Secure pada lingkungan production.
+- Pencabutan session ketika pengguna melakukan logout.
+
+### E. Pengujian REST API
+
+Pengujian endpoint API menggunakan Vitest. Pengujian mencakup pemeriksaan autentikasi, otorisasi ADMIN, respons endpoint, dan pembatasan informasi sensitif pada respons administrasi.
+
+Hasil pengujian terakhir:
+- 15 pengujian API berhasil.
+- Tidak terdapat pengujian API yang gagal.
+
+Pengujian API menggunakan mock untuk dependensi autentikasi dan Prisma. Oleh karena itu, hasil tersebut merupakan pengujian handler API dan belum menggantikan pengujian integrasi menyeluruh menggunakan database serta session nyata.
+
+### F. Dokumentasi API dan Keamanan
+
+Dokumentasi implementasi Tugas 3 tersedia pada:
+
+- `docs/api/openapi.yaml`: spesifikasi endpoint menggunakan OpenAPI 3.1.0.
+- `docs/keamanan.md`: dokumentasi autentikasi, otorisasi, pengamanan data, pemetaan OWASP Top 10:2025, hasil pengujian, dan risiko keamanan yang masih tersisa.
+
 4. Kebutuhan Keamanan dan Kriptografi
 SecretNote dirancang untuk mengelola catatan digital yang berpotensi
 memuat informasi pribadi. Komponen kriptografi menggunakan AES-256-GCM
@@ -249,8 +335,8 @@ tersimpan dalam aplikasi telah dienkripsi.
 | Note Validation | 9 | 9 |
 | Authentication | 11 | 11 |
 | Password / Argon2id | 5 | 5 |
-| CRUD dan Relasi PostgreSQL | 10 | 10 |
-| **Total** | **35** | **35** |
+| CRUD dan Relasi PostgreSQL | 11 | 11 |
+| **Total** | **36** | **36** |
 
 ### 6.3 Pengujian CRUD dan Relasi Database
 
@@ -269,7 +355,7 @@ Skenario pengujian meliputi:
 9. Relasi User–Note.
 10. Relasi User–Session.
 
-Hasil pengujian terakhir: 10 skenario berhasil dan tidak terdapat kegagalan.
+Hasil pengujian terakhir: 10 skenario CRUD berhasil dan tidak terdapat kegagalan.
 
 ### 6.4 Rekapitulasi Pengujian
 
@@ -281,10 +367,11 @@ Hasil pengujian terakhir: 10 skenario berhasil dan tidak terdapat kegagalan.
 | Note Validation | 9 | 9 |
 | Authentication | 11 | 11 |
 | Password / Argon2id | 5 | 5 |
-| CRUD dan Relasi PostgreSQL | 10 | 10 |
-| **Total** | **50** | **50** |
+| CRUD dan Relasi PostgreSQL | 11 | 11 |
+| API (Vitest) | 17 | 17 |
+| **Total** | **68** | **68** |
 
-Berdasarkan hasil eksekusi pengujian, terdapat 50 pengujian berhasil dan 0 pengujian gagal. Hasil tersebut mencakup pengujian unit, validasi, autentikasi, serta pengujian integrasi CRUD dan relasi database.
+Berdasarkan hasil eksekusi pengujian, terdapat 68 pengujian berhasil dan 0 pengujian gagal. Hasil tersebut mencakup pengujian unit, validasi, autentikasi, kriptografi, manajemen kunci, integrasi CRUD dan relasi database, serta pengujian endpoint REST API menggunakan Vitest.
 
 Keberhasilan pengujian modul kriptografi tidak berarti bahwa enkripsi telah diterapkan pada seluruh proses penyimpanan catatan secara end-to-end.
 
@@ -300,6 +387,7 @@ npm run test:key-manager
 npm run test:key-integration
 npm run test:password
 npm run test:crud
+npm run test:api
 ```
 7. Teknologi yang Digunakan
 - Next.js 16
