@@ -315,6 +315,7 @@ npm run test:crud
 - Zod
 - Argon2id
 - Prisma PostgreSQL Adapter
+- Better Auth 1.7.30
 - Git dan GitHub untuk pengelolaan versi kode
 8. Struktur Proyek
 Struktur utama proyek yang relevan dengan pengembangan aplikasi dan

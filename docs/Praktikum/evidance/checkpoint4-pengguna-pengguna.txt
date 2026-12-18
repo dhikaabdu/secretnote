@@ -1,0 +1,10 @@
+HTTP/1.1 403 Forbidden
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+cache-control: private, no-store
+content-type: application/problem+json
+Date: Fri, 18 Dec 2026 14:02:39 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"type":"about:blank","title":"Forbidden","status":403,"detail":"Akses ditolak.","instance":"/api/v1/pengguna"}
