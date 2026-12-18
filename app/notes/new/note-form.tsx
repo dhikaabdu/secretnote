@@ -6,6 +6,7 @@ import Link from "next/link";
 import AppHeader from "@/components/AppHeader";
 import PageHeader from "@/components/PageHeader";
 import FormField from "@/components/FormField";
+import ReferenceSearch from "@/components/ReferenceSearch";
 import { initialNoteFormState } from "@/lib/skema";
 import { validateNewNote } from "./actions";
 
@@ -176,6 +177,17 @@ export default function NewNoteForm() {
               </p>
             )}
           </div>
+
+          <ReferenceSearch
+            onInsert={(referenceText) =>
+              updateField(
+                "content",
+                values.content
+                  ? `${values.content}\n\n${referenceText}`
+                  : referenceText.trim(),
+              )
+            }
+          />
 
           {state.status !== "idle" && !messageDismissed && (
             <p

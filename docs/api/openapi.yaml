@@ -1,0 +1,373 @@
+openapi: 3.1.0
+
+info:
+  title: SecretNote API
+  version: 1.0.0
+  description: REST API untuk pengelolaan catatan pribadi pada aplikasi SecretNote.
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+
+security:
+  - SessionCookie: []
+
+paths:
+  /api/v1/notes:
+    get:
+      summary: Mendapatkan daftar catatan
+      description: Mengambil seluruh catatan milik pengguna yang sedang login.
+      operationId: getNotes
+      responses:
+        "200":
+          description: Daftar catatan berhasil diperoleh.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Note"
+                  meta:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                required: [data, meta]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    post:
+      summary: Membuat catatan baru
+      description: Membuat catatan untuk pengguna yang sedang login.
+      operationId: createNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteInput"
+      responses:
+        "201":
+          description: Catatan berhasil dibuat.
+          headers:
+            Location:
+              description: URL detail catatan yang baru dibuat.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Note"
+                required: [data]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/notes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID catatan yang akan diakses.
+        schema:
+          type: string
+
+    get:
+      summary: Mendapatkan detail catatan
+      description: Mengambil detail catatan yang dimiliki pengguna yang sedang login.
+      operationId: getNoteById
+      responses:
+        "200":
+          description: Detail catatan berhasil diperoleh.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Note"
+                required: [data]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    patch:
+      summary: Memperbarui catatan
+      description: Memperbarui catatan milik pengguna yang sedang login.
+      operationId: updateNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NoteInput"
+      responses:
+        "200":
+          description: Catatan berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Note"
+                required: [data]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+    delete:
+      summary: Menghapus catatan
+      description: Menghapus catatan milik pengguna yang sedang login.
+      operationId: deleteNote
+      responses:
+        "204":
+          description: Catatan berhasil dihapus. Tidak ada response body.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/v1/references:
+    get:
+      summary: Mencari referensi pengetahuan dari Wikipedia
+      operationId: searchWikipediaReferences
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: Kata kunci pencarian minimal 2 dan maksimal 100 karakter.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          example: kriptografi
+      responses:
+        "200":
+          description: Referensi berhasil ditemukan.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WikipediaReference"
+                  meta:
+                    type: object
+                    properties:
+                      query:
+                        type: string
+                      total:
+                        type: integer
+                required: [data, meta]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/admin/users:
+    get:
+      summary: Mendapatkan daftar pengguna
+      description: Endpoint khusus ADMIN untuk mengambil daftar pengguna tanpa informasi password hash.
+      operationId: getAdminUsers
+      responses:
+        "200":
+          description: Daftar pengguna berhasil diperoleh.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUser"
+                  meta:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                required: [data, meta]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: secretnote_session
+      description: Cookie session yang diterbitkan setelah pengguna berhasil login.
+
+  schemas:
+    AdminUser:
+      type: object
+      required: [id, username, email, role, createdAt]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [ADMIN, USER]
+        createdAt:
+          type: string
+          format: date-time
+    NoteInput:
+      type: object
+      additionalProperties: false
+      required: [title, category, content]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Catatan Kuliah
+        category:
+          type: string
+          enum:
+            - Personal
+            - Akademik
+            - Produktivitas
+            - Lainnya
+          example: Akademik
+        content:
+          type: string
+          minLength: 1
+          maxLength: 20000
+          example: Materi pembelajaran keamanan aplikasi web.
+
+    WikipediaReference:
+      type: object
+      required: [title, description, excerpt, url, source]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        excerpt:
+          type: string
+        url:
+          type: string
+          format: uri
+        source:
+          type: string
+          example: Wikipedia
+    Note:
+      allOf:
+        - $ref: "#/components/schemas/NoteInput"
+        - type: object
+          required: [id, userId, createdAt, updatedAt]
+          properties:
+            id:
+              type: string
+            userId:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+
+    ProblemDetails:
+      type: object
+      description: Format error berdasarkan RFC 9457.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+      required: [type, title, status, detail]
+
+  responses:
+    BadRequest:
+      description: Request body bukan JSON yang valid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    Unauthorized:
+      description: Autentikasi diperlukan atau session tidak valid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    Forbidden:
+      description: Pengguna tidak memiliki role ADMIN yang diperlukan.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: Catatan tidak ditemukan atau bukan milik pengguna.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    ValidationError:
+      description: Request JSON valid tetapi tidak memenuhi aturan validasi.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    ServiceUnavailable:
+      description: Layanan Wikipedia tidak dapat dihubungi.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    InternalServerError:
+      description: Terjadi kesalahan internal server.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
