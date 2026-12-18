@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import NavLinks from "@/components/NavLinks";
-import LogoutButton from "@/components/LogoutButton";
+import TombolKeluar from "@/components/TombolKeluar";
 
 export default function AppHeader({
   showLogout = false,
@@ -39,7 +39,7 @@ export default function AppHeader({
           </Suspense>
 
           {showLogout ? (
-            <LogoutButton />
+            <TombolKeluar />
           ) : (
             <Link
               href="/login"

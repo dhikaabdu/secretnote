@@ -1,4 +1,4 @@
-export type ProblemStatus = 400 | 401 | 404 | 409 | 415 | 422 | 500 | 503;
+export type ProblemStatus = 400 | 401 | 403 | 404 | 409 | 415 | 422 | 500 | 503;
 
 export type ProblemValidationError = {
   path: string;
