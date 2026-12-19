@@ -5,21 +5,20 @@ import { problemResponse } from "@/lib/api/problem-details";
 import { cakupanItem } from "@/lib/otorisasi";
 import { hapusItemMilik } from "@/lib/layanan/item";
 import { prisma } from "@/lib/prisma";
+import { catatKejadian } from "@/lib/kejadian";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
 const SkemaId = z.coerce.number().int().positive();
-const SkemaPatchItem = z
-  .object({
+const SkemaPatchItem = z.strictObject({
     judul: z.string().trim().min(1).optional(),
     kategori: z.enum(["energi", "lingkungan", "kampus"]).optional(),
     deskripsi: z.string().trim().min(1).optional(),
     tersedia: z.boolean().optional(),
     gambar: z.string().nullable().optional(),
   })
-  .strict()
   .refine((data) => Object.keys(data).length > 0, "Setidaknya satu field harus diubah.");
 
 function parseId(value: string) {
@@ -57,35 +56,41 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   }
 
   const { id: rawId } = await params;
-  const id = parseId(rawId);
-  if (id === null) {
-    return problemResponse(request, 400, "Bad Request", "ID item tidak valid.");
+  const id = SkemaId.safeParse(rawId);
+  if (!id.success) {
+    return problemResponse(request, 422, "Unprocessable Entity", "ID item tidak valid.");
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return problemResponse(request, 400, "Bad Request", "JSON tidak valid.");
+    return problemResponse(request, 422, "Unprocessable Entity", "JSON tidak valid.");
   }
 
-  const hasil = SkemaPatchItem.safeParse(body);
-  if (!hasil.success) {
-    return problemResponse(request, 400, "Bad Request", "Data item tidak valid.");
+  const data = SkemaPatchItem.safeParse(body);
+  if (!data.success) {
+    return problemResponse(request, 422, "Unprocessable Entity", "Data item tidak valid.");
   }
 
-  const cakupan = cakupanItem(sesi.pengguna);
+  const p = sesi.pengguna;
+  const cakupan = p.peran === "ADMIN" ? {} : { pemilikId: p.id };
   const perubahan = await prisma.item.updateMany({
-    where: { id, ...cakupan },
-    data: hasil.data,
+    where: { id: id.data, ...cakupan },
+    data: data.data,
   });
 
   if (perubahan.count === 0) {
+    catatKejadian("akses_ditolak", {
+      userId: p.id,
+      itemId: id.data,
+      rute: "PATCH /api/v1/items/[id]",
+    });
     return problemResponse(request, 404, "Not Found", "Item tidak ditemukan.");
   }
 
   const item = await prisma.item.findFirst({
-    where: { id, ...cakupan },
+    where: { id: id.data, ...cakupan },
   });
 
   return Response.json(item);
