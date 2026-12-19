@@ -56,3 +56,6 @@ next-env.d.ts
 /.claude/
 /.windsurf/
 skills-lock.json
+
+# Modul 11 local lab artifacts (cookies and session captures)
+/.lab/
