@@ -1,0 +1,31 @@
+--- Budi pada item Ani ---
+HTTP/1.1 404 Not Found
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+cache-control: private, no-store
+content-type: application/problem+json
+Date: Sat, 19 Dec 2026 08:22:23 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"type":"about:blank","title":"Not Found","status":404,"detail":"Item tidak ditemukan.","instance":"/api/v1/items/11"}
+--- Ani pada item miliknya ---
+HTTP/1.1 200 OK
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+content-type: application/json
+Date: Sat, 19 Dec 2026 08:22:23 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":11,"judul":"Lab Modul 11 - Ani Tersedia","kategori":"kampus","deskripsi":"Percobaan Admin","tersedia":true,"gambar":null,"dibuatPada":"2026-12-19T07:48:31.834Z","pemilikId":"lZkgOxnywU2Zn65GW4NLn4j2IbUOMcGE"}
+--- Admin pada item Ani ---
+HTTP/1.1 200 OK
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+content-type: application/json
+Date: Sat, 19 Dec 2026 08:22:23 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"id":11,"judul":"Lab Modul 11 - Ani Tersedia","kategori":"kampus","deskripsi":"Percobaan Admin","tersedia":true,"gambar":null,"dibuatPada":"2026-12-19T07:48:31.834Z","pemilikId":"lZkgOxnywU2Zn65GW4NLn4j2IbUOMcGE"}
