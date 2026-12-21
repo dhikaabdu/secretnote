@@ -1,3 +1,4 @@
+
 import "server-only";
 
 import { appPrisma } from "@/lib/app-prisma";
@@ -24,6 +25,7 @@ export const noteApi = createNoteApiHandlers({
           userId,
           ...(options.category ? { category: options.category } : {}),
         };
+
         const [notes, total] = await Promise.all([
           transaction.note.findMany({
             where,
@@ -56,11 +58,20 @@ export const noteApi = createNoteApiHandlers({
       });
     },
 
-    async updateOwned(id, userId, data): Promise<NoteApiRecord | null> {
+    async updateOwned(
+      id,
+      userId,
+      data,
+    ): Promise<NoteApiRecord | null> {
       return appPrisma.$transaction(async (transaction) => {
         const result = await transaction.note.updateMany({
           where: { id, userId },
-          data,
+          data: {
+            ...data,
+            signature: null,
+            signatureAlgorithm: null,
+            signingKeyId: null,
+          },
         });
 
         if (result.count === 0) {
@@ -78,9 +89,11 @@ export const noteApi = createNoteApiHandlers({
       const result = await appPrisma.note.deleteMany({
         where: { id, userId },
       });
+
       return result.count > 0;
     },
   },
+
   async readSession() {
     const session = await readCurrentUserSession();
     return session ? { userId: session.userId } : undefined;

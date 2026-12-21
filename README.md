@@ -93,7 +93,7 @@ Relasi antardata:
 Pengujian dilakukan menggunakan data sintetis untuk memverifikasi operasi CRUD dan relasi antardata.
 
 Hasil pengujian terakhir:
-- 10 skenario CRUD dan relasi PostgreSQL berhasil.
+- 10 skenario CRUD dan relasi PostgreSQL berhasil (11 test tercatat oleh Node.js Test Runner).
 - 9 skenario validasi Note berhasil.
 - Pengujian dilakukan menggunakan Node.js Test Runner dan Prisma Client.
 
@@ -112,6 +112,92 @@ npx prisma generate --config prisma-app.config.ts
 npx prisma migrate status --config prisma-app.config.ts
 npx prisma migrate dev --config prisma-app.config.ts
 ```
+## 3.2 Implementasi Tugas 3 — REST API dan Keamanan Aplikasi (v0.3)
+
+Pada milestone ketiga, SecretNote dikembangkan dengan menyediakan REST API, integrasi layanan eksternal, serta penguatan mekanisme autentikasi dan otorisasi aplikasi.
+
+### A. Implementasi REST API
+
+REST API dikembangkan menggunakan Next.js App Router dengan pemrosesan data melalui Prisma ORM dan PostgreSQL.
+
+Endpoint yang tersedia:
+
+| Endpoint | Method | Fungsi |
+|---|---|---|
+| `/api/v1/notes` | GET | Menampilkan daftar catatan milik pengguna yang sedang login. |
+| `/api/v1/notes` | POST | Membuat catatan baru. |
+| `/api/v1/notes/{id}` | GET | Menampilkan detail catatan milik pengguna. |
+| `/api/v1/notes/{id}` | PATCH | Memperbarui catatan milik pengguna. |
+| `/api/v1/notes/{id}` | DELETE | Menghapus catatan milik pengguna. |
+| `/api/v1/references` | GET | Mencari referensi pengetahuan dari Wikipedia bahasa Indonesia. |
+| `/api/v1/admin/users` | GET | Menampilkan daftar pengguna khusus ADMIN. |
+
+Seluruh endpoint yang memerlukan autentikasi memanfaatkan session pengguna. Operasi terhadap catatan menerapkan pemeriksaan kepemilikan berdasarkan identitas pengguna dari session, bukan berdasarkan user ID yang dikirimkan oleh client.
+
+### B. Standar Respons API
+
+API menggunakan format Problem Details berdasarkan RFC 9457 untuk menyampaikan informasi kesalahan secara konsisten.
+
+Status HTTP yang digunakan antara lain:
+
+- `200 OK`: permintaan berhasil.
+- `201 Created`: data berhasil dibuat.
+- `204 No Content`: data berhasil dihapus.
+- `400 Bad Request`: format permintaan tidak valid.
+- `401 Unauthorized`: autentikasi diperlukan atau session tidak valid.
+- `403 Forbidden`: pengguna tidak memiliki izin.
+- `404 Not Found`: data tidak ditemukan atau bukan milik pengguna.
+- `422 Unprocessable Content`: input tidak memenuhi validasi.
+- `500 Internal Server Error`: terjadi kesalahan internal.
+- `503 Service Unavailable`: layanan eksternal tidak tersedia.
+
+Respons kesalahan menggunakan media type `application/problem+json`.
+
+### C. Integrasi Layanan Eksternal
+
+SecretNote mengintegrasikan Indonesian Wikipedia REST API sebagai sumber referensi pengetahuan.
+
+Fitur pencarian referensi tersedia melalui endpoint:
+
+`GET /api/v1/references?query={kata_kunci}`
+
+Hasil pencarian dapat digunakan pengguna sebagai referensi tambahan ketika membuat catatan. Informasi referensi yang dipilih dapat ditambahkan ke isi catatan tanpa menggantikan konten yang telah ditulis.
+
+Komponen pencarian menyediakan status loading, pesan kesalahan, kondisi hasil kosong, dan hasil pencarian.
+
+### D. Autentikasi dan Otorisasi
+
+Aplikasi menerapkan dua role pengguna:
+
+- **ADMIN:** memiliki akses ke halaman administrasi dan pengelolaan pengguna.
+- **USER:** memiliki akses terhadap fitur catatan sesuai hak akses pengguna.
+
+Pengamanan dilakukan pada sisi server melalui pemeriksaan session dan role. Selain itu, setiap operasi baca, ubah, dan hapus catatan memeriksa kepemilikan data berdasarkan user ID dari session aktif.
+
+Pengelolaan session mencakup:
+- Token session acak menggunakan `node:crypto`.
+- Penyimpanan hash token session pada database.
+- Pemeriksaan masa berlaku session.
+- Cookie dengan atribut HttpOnly, SameSite, dan Secure pada lingkungan production.
+- Pencabutan session ketika pengguna melakukan logout.
+
+### E. Pengujian REST API
+
+Pengujian endpoint API menggunakan Vitest. Pengujian mencakup pemeriksaan autentikasi, otorisasi ADMIN, respons endpoint, dan pembatasan informasi sensitif pada respons administrasi.
+
+Hasil pengujian terakhir:
+- 15 pengujian API berhasil.
+- Tidak terdapat pengujian API yang gagal.
+
+Pengujian API menggunakan mock untuk dependensi autentikasi dan Prisma. Oleh karena itu, hasil tersebut merupakan pengujian handler API dan belum menggantikan pengujian integrasi menyeluruh menggunakan database serta session nyata.
+
+### F. Dokumentasi API dan Keamanan
+
+Dokumentasi implementasi Tugas 3 tersedia pada:
+
+- `docs/api/openapi.yaml`: spesifikasi endpoint menggunakan OpenAPI 3.1.0.
+- `docs/keamanan.md`: dokumentasi autentikasi, otorisasi, pengamanan data, pemetaan OWASP Top 10:2025, hasil pengujian, dan risiko keamanan yang masih tersisa.
+
 4. Kebutuhan Keamanan dan Kriptografi
 SecretNote dirancang untuk mengelola catatan digital yang berpotensi
 memuat informasi pribadi. Komponen kriptografi menggunakan AES-256-GCM
@@ -249,8 +335,8 @@ tersimpan dalam aplikasi telah dienkripsi.
 | Note Validation | 9 | 9 |
 | Authentication | 11 | 11 |
 | Password / Argon2id | 5 | 5 |
-| CRUD dan Relasi PostgreSQL | 10 | 10 |
-| **Total** | **35** | **35** |
+| CRUD dan Relasi PostgreSQL | 11 | 11 |
+| **Total** | **36** | **36** |
 
 ### 6.3 Pengujian CRUD dan Relasi Database
 
@@ -269,7 +355,7 @@ Skenario pengujian meliputi:
 9. Relasi User–Note.
 10. Relasi User–Session.
 
-Hasil pengujian terakhir: 10 skenario berhasil dan tidak terdapat kegagalan.
+Hasil pengujian terakhir: 10 skenario CRUD berhasil dan tidak terdapat kegagalan.
 
 ### 6.4 Rekapitulasi Pengujian
 
@@ -278,16 +364,22 @@ Hasil pengujian terakhir: 10 skenario berhasil dan tidak terdapat kegagalan.
 | AES-256-GCM | 10 | 10 |
 | Key Management | 4 | 4 |
 | Key Integration | 1 | 1 |
+| Digital Signature Ed25519 | 9 | 9 |
+| Digital Signature Integration | 1 | 1 |
 | Note Validation | 9 | 9 |
 | Authentication | 11 | 11 |
 | Password / Argon2id | 5 | 5 |
-| CRUD dan Relasi PostgreSQL | 10 | 10 |
-| **Total** | **50** | **50** |
+| CRUD dan Relasi PostgreSQL | 11 | 11 |
+| API (Vitest, termasuk update signature) | 45 | 45 |
+| **Total** | **106** | **106** |
 
-Berdasarkan hasil eksekusi pengujian, terdapat 50 pengujian berhasil dan 0 pengujian gagal. Hasil tersebut mencakup pengujian unit, validasi, autentikasi, serta pengujian integrasi CRUD dan relasi database.
+Berdasarkan hasil pengujian yang telah dilakukan, seluruh 106 test pada kelompok pengujian tersebut berhasil. Pengujian mencakup kriptografi, digital signature, manajemen kunci, validasi, autentikasi, CRUD, relasi database, dan REST API.
+
+Pengujian API terbaru menggunakan Vitest mencatat 45 test berhasil dari 8 test files, tanpa kegagalan.
+
+Pengujian CRUD dan relasi PostgreSQL menggunakan database pengujian yang dikonfigurasi secara terpisah. Pengujian API menggunakan mock untuk dependensi tertentu, sehingga tidak menggantikan pengujian integrasi menyeluruh dengan database dan session nyata.
 
 Keberhasilan pengujian modul kriptografi tidak berarti bahwa enkripsi telah diterapkan pada seluruh proses penyimpanan catatan secara end-to-end.
-
 ### 6.5 Perintah Pengujian
 
 Pengujian dapat dijalankan menggunakan perintah berikut:
@@ -300,6 +392,7 @@ npm run test:key-manager
 npm run test:key-integration
 npm run test:password
 npm run test:crud
+npm run test:api
 ```
 7. Teknologi yang Digunakan
 - Next.js 16
@@ -447,3 +540,112 @@ npx prisma migrate dev --config prisma-app.config.ts
 
 # Memeriksa status migrasi
 npx prisma migrate status --config prisma-app.config.ts
+## 14. Implementasi Kriptografi Tugas 3 — Digital Signature dan Key Management
+
+### 14.1 Digital Signature Ed25519
+
+SecretNote mengimplementasikan tanda tangan digital menggunakan algoritma Ed25519 melalui modul bawaan Node.js `node:crypto`.
+
+Tujuan implementasi:
+- Memverifikasi integritas catatan.
+- Memastikan tanda tangan dibuat menggunakan private key yang sesuai.
+- Mendeteksi perubahan payload setelah proses signing.
+
+Payload yang ditandatangani meliputi:
+- `noteId`
+- `userId`
+- `title`
+- `category`
+- `content`
+
+Payload menggunakan representasi canonical agar proses signing dan verification konsisten.
+
+Private key digunakan untuk menandatangani catatan, sedangkan public key digunakan untuk memverifikasi tanda tangan. Signature disimpan bersama catatan pada database Prisma.
+
+### 14.2 Perlindungan Private Key
+
+Private key Ed25519 disimpan dalam bentuk terenkripsi menggunakan AES-256-GCM dengan master key eksternal.
+
+Master key disimpan di luar repository aplikasi. File kunci tidak boleh dimasukkan ke GitHub atau dibagikan kepada pihak yang tidak berwenang.
+
+### 14.3 Key Management
+
+Pengelolaan signing key memiliki tiga status:
+
+| Status | Keterangan |
+|---|---|
+| ACTIVE | Digunakan untuk menandatangani catatan baru. |
+| RETIRED | Tidak digunakan untuk signing baru, tetapi public key tetap tersedia untuk verifikasi historis. |
+| REVOKED | Kunci telah dicabut dan tidak digunakan untuk signing baru. |
+
+Fungsi pengelolaan kunci:
+- `getOrCreateActiveSigningKey()`: mengambil atau membuat signing key aktif.
+- `rotateSigningKey()`: melakukan rotasi signing key.
+- `revokeSigningKey()`: mencabut signing key.
+- `getSigningPrivateKey()`: mendekripsi private key ketika dibutuhkan.
+- `createSignedNote()`: membuat catatan dan tanda tangan digital dalam satu transaksi.
+- `updateSignedNote()`: memperbarui catatan dan menghasilkan tanda tangan digital baru dalam satu transaksi.
+
+Proses pengelolaan kunci menggunakan PostgreSQL advisory transaction lock berdasarkan userId untuk membantu mencegah operasi bersamaan yang bertentangan.
+
+Public key lama tetap disimpan agar tanda tangan historis dapat diverifikasi. Hasil verifikasi matematis signature dibedakan dari status kepercayaan kunci.
+
+### 14.4 Integrasi pada Alur Aplikasi
+
+**A. Pembuatan Catatan Baru**
+
+1. Pengguna mengisi formulir catatan.
+2. Server memvalidasi input dan session pengguna.
+3. Sistem mengambil atau membuat signing key aktif.
+4. Private key didekripsi menggunakan master key.
+5. Sistem menandatangani payload catatan menggunakan Ed25519.
+6. Catatan dan signature disimpan dalam satu transaksi database.
+7. Halaman detail catatan menampilkan hasil verifikasi signature.
+
+**B. Pembaruan Catatan**
+
+1. Pengguna membuka catatan miliknya dan melakukan perubahan.
+2. Server memvalidasi session, kepemilikan catatan, dan input.
+3. Sistem mengambil signing key aktif atau membuat key baru jika belum tersedia.
+4. Private key didekripsi menggunakan master key.
+5. Sistem membentuk payload baru berdasarkan data catatan yang diperbarui.
+6. Sistem menghasilkan digital signature baru menggunakan Ed25519.
+7. Data catatan, signature, algoritma, dan identitas signing key diperbarui dalam satu transaksi database.
+8. Halaman detail catatan melakukan verifikasi terhadap payload dan signature terbaru.
+
+Dengan mekanisme tersebut, perubahan judul, kategori, maupun isi catatan akan menghasilkan signature baru. Signature sebelumnya tidak lagi valid untuk payload yang telah berubah.
+
+Halaman detail juga menampilkan informasi algoritma, hasil verifikasi signature, dan status signing key.
+
+### 14.5 Pengujian Digital Signature
+
+Pengujian digital signature mencakup:
+- Pembuatan pasangan kunci Ed25519.
+- Signing dan verification payload yang valid.
+- Perubahan isi catatan setelah signing.
+- Penggunaan pasangan kunci yang berbeda.
+- Validasi format signature.
+- Perubahan title.
+- Penolakan private key dengan algoritma yang tidak sesuai.
+- Verifikasi signature historis menggunakan public key lama.
+- Pemisahan validitas matematis signature dan status revokasi kunci.
+- Integrasi private key terenkripsi dengan proses signing dan verification.
+- Pembaruan catatan yang menghasilkan signature baru.
+- Penolakan pembaruan catatan yang tidak ditemukan atau bukan milik pengguna.
+- Penolakan penyimpanan ketika operasi update database tidak berhasil.
+
+Hasil pengujian:
+- 9 pengujian unit digital signature berhasil.
+- 1 pengujian integrasi digital signature berhasil.
+- 3 pengujian updateSignedNote berhasil.
+- Pengujian API terbaru mencatat 45 test berhasil dari 8 test files.
+
+Pengujian updateSignedNote membuktikan bahwa signature baru valid untuk payload terbaru, sedangkan signature lama tidak valid untuk payload yang telah diperbarui.
+
+Pengujian lifecycle key secara langsung melalui transaksi Prisma pada database pengujian terisolasi belum dilakukan. Hal tersebut tetap menjadi batasan pengujian.
+
+### 14.6 Batasan Keamanan
+
+AES-256-GCM telah digunakan untuk melindungi private key Ed25519. Namun, enkripsi isi catatan secara otomatis pada seluruh proses penyimpanan permanen melalui Prisma belum diimplementasikan.
+
+Dengan demikian, keberhasilan digital signature tidak boleh diartikan bahwa seluruh isi catatan telah terenkripsi.

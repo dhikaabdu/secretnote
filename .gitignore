@@ -57,5 +57,5 @@ next-env.d.ts
 /.windsurf/
 skills-lock.json
 
-# Modul 11 local lab artifacts (cookies and session captures)
+# Local lab credentials, session cookies, and Modul 11 artifacts
 /.lab/
