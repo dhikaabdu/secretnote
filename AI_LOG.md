@@ -308,3 +308,43 @@ dikumpulkan.
   tetap harus ditinjau oleh pengembang. Hasil pengujian hanya
   mencakup skenario yang benar-benar telah dijalankan dan
   dilaporkan.
+
+15. Penyempurnaan Integrasi Digital Signature dan Dokumentasi --- Tugas 3
+
+- Alat: ChatGPT.
+- Tujuan: Membantu meninjau integrasi digital signature pada proses pembaruan catatan, menyempurnakan pengujian, dan menyelaraskan dokumentasi dengan implementasi terakhir.
+
+- Ringkasan prompt: Meminta pemeriksaan fungsi updateSignedNote(), pembaruan signature ketika catatan diedit, pembuatan pengujian positif dan negatif, serta audit README.md, KEPUTUSAN.md, dan AI_LOG.md.
+
+- Bagian yang dibantu:
+  * lib/user-signing-keys.ts: penambahan fungsi updateSignedNote() untuk memperbarui data catatan dan menghasilkan signature baru.
+  * app/notes/[id]/actions.ts: integrasi updateSignedNote() dengan proses pembaruan catatan melalui Server Action.
+  * tests/api/update-signed-note.test.ts: pengujian pembaruan signature, penolakan catatan yang tidak ditemukan atau bukan milik pengguna, dan kegagalan update database.
+  * README.md: pembaruan rekap pengujian dan dokumentasi alur pembuatan serta pembaruan catatan.
+  * KEPUTUSAN.md: penambahan alur pembaruan catatan dan penyesuaian rekap pengujian.
+  * AI_LOG.md: pencatatan bantuan AI dan hasil verifikasi terbaru.
+
+- Pengujian update signature:
+  * Signature baru valid untuk payload catatan yang telah diperbarui.
+  * Signature lama tidak valid untuk payload baru.
+  * Pembaruan catatan yang tidak ditemukan atau bukan milik pengguna ditolak.
+  * Operasi update database yang tidak berhasil ditolak.
+  * Hasil pengujian: 3 test berhasil dan 0 gagal.
+
+- Verifikasi terbaru yang dilaporkan pengembang:
+  * npm run test:api: 45 test berhasil dari 8 test files.
+  * npm run lint: berhasil.
+  * npm run build: berhasil.
+  * Pengujian digital signature: 9 test berhasil.
+  * Pengujian integrasi digital signature: 1 test berhasil.
+  * Pengujian key integration: 1 test berhasil.
+
+- Rekap pengujian: Total 106 test berhasil berdasarkan kelompok pengujian yang tercatat pada README.md dan KEPUTUSAN.md. Tiga test update signature sudah termasuk dalam 45 test Vitest sehingga tidak dihitung kembali sebagai kelompok terpisah.
+
+- Batasan pengujian: Pengujian updateSignedNote menggunakan mock untuk dependensi Prisma. Pengujian tersebut tidak menggantikan pengujian transaksi PostgreSQL secara langsung. Pengujian lifecycle key melalui database pengujian terisolasi juga belum dilakukan.
+
+- Batasan keamanan: Digital signature tidak memberikan kerahasiaan isi catatan. Enkripsi isi catatan secara otomatis pada seluruh proses penyimpanan permanen melalui Prisma belum diimplementasikan.
+
+- Peran pengembang: Pengembang meninjau dan menerapkan perubahan kode melalui Visual Studio Code, menjalankan perintah pengujian melalui PowerShell, serta memeriksa hasil pengujian dan perubahan dokumentasi.
+
+- Batasan penggunaan AI: AI digunakan sebagai alat bantu analisis, penyusunan kode, pengujian, dan dokumentasi. Pengembang tetap bertanggung jawab atas pemeriksaan, pemahaman, penerapan, dan hasil akhir proyek.

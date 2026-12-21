@@ -364,17 +364,22 @@ Hasil pengujian terakhir: 10 skenario CRUD berhasil dan tidak terdapat kegagalan
 | AES-256-GCM | 10 | 10 |
 | Key Management | 4 | 4 |
 | Key Integration | 1 | 1 |
+| Digital Signature Ed25519 | 9 | 9 |
+| Digital Signature Integration | 1 | 1 |
 | Note Validation | 9 | 9 |
 | Authentication | 11 | 11 |
 | Password / Argon2id | 5 | 5 |
 | CRUD dan Relasi PostgreSQL | 11 | 11 |
-| API (Vitest) | 17 | 17 |
-| **Total** | **68** | **68** |
+| API (Vitest, termasuk update signature) | 45 | 45 |
+| **Total** | **106** | **106** |
 
-Berdasarkan hasil eksekusi pengujian, terdapat 68 pengujian berhasil dan 0 pengujian gagal. Hasil tersebut mencakup pengujian unit, validasi, autentikasi, kriptografi, manajemen kunci, integrasi CRUD dan relasi database, serta pengujian endpoint REST API menggunakan Vitest.
+Berdasarkan hasil pengujian yang telah dilakukan, seluruh 106 test pada kelompok pengujian tersebut berhasil. Pengujian mencakup kriptografi, digital signature, manajemen kunci, validasi, autentikasi, CRUD, relasi database, dan REST API.
+
+Pengujian API terbaru menggunakan Vitest mencatat 45 test berhasil dari 8 test files, tanpa kegagalan.
+
+Pengujian CRUD dan relasi PostgreSQL menggunakan database pengujian yang dikonfigurasi secara terpisah. Pengujian API menggunakan mock untuk dependensi tertentu, sehingga tidak menggantikan pengujian integrasi menyeluruh dengan database dan session nyata.
 
 Keberhasilan pengujian modul kriptografi tidak berarti bahwa enkripsi telah diterapkan pada seluruh proses penyimpanan catatan secara end-to-end.
-
 ### 6.5 Perintah Pengujian
 
 Pengujian dapat dijalankan menggunakan perintah berikut:
@@ -579,6 +584,7 @@ Fungsi pengelolaan kunci:
 - `revokeSigningKey()`: mencabut signing key.
 - `getSigningPrivateKey()`: mendekripsi private key ketika dibutuhkan.
 - `createSignedNote()`: membuat catatan dan tanda tangan digital dalam satu transaksi.
+- `updateSignedNote()`: memperbarui catatan dan menghasilkan tanda tangan digital baru dalam satu transaksi.
 
 Proses pengelolaan kunci menggunakan PostgreSQL advisory transaction lock berdasarkan userId untuk membantu mencegah operasi bersamaan yang bertentangan.
 
@@ -586,7 +592,8 @@ Public key lama tetap disimpan agar tanda tangan historis dapat diverifikasi. Ha
 
 ### 14.4 Integrasi pada Alur Aplikasi
 
-Proses pembuatan catatan baru terintegrasi dengan digital signature:
+**A. Pembuatan Catatan Baru**
+
 1. Pengguna mengisi formulir catatan.
 2. Server memvalidasi input dan session pengguna.
 3. Sistem mengambil atau membuat signing key aktif.
@@ -595,7 +602,20 @@ Proses pembuatan catatan baru terintegrasi dengan digital signature:
 6. Catatan dan signature disimpan dalam satu transaksi database.
 7. Halaman detail catatan menampilkan hasil verifikasi signature.
 
-Halaman detail juga menampilkan informasi algoritma dan status signing key.
+**B. Pembaruan Catatan**
+
+1. Pengguna membuka catatan miliknya dan melakukan perubahan.
+2. Server memvalidasi session, kepemilikan catatan, dan input.
+3. Sistem mengambil signing key aktif atau membuat key baru jika belum tersedia.
+4. Private key didekripsi menggunakan master key.
+5. Sistem membentuk payload baru berdasarkan data catatan yang diperbarui.
+6. Sistem menghasilkan digital signature baru menggunakan Ed25519.
+7. Data catatan, signature, algoritma, dan identitas signing key diperbarui dalam satu transaksi database.
+8. Halaman detail catatan melakukan verifikasi terhadap payload dan signature terbaru.
+
+Dengan mekanisme tersebut, perubahan judul, kategori, maupun isi catatan akan menghasilkan signature baru. Signature sebelumnya tidak lagi valid untuk payload yang telah berubah.
+
+Halaman detail juga menampilkan informasi algoritma, hasil verifikasi signature, dan status signing key.
 
 ### 14.5 Pengujian Digital Signature
 
@@ -610,8 +630,17 @@ Pengujian digital signature mencakup:
 - Verifikasi signature historis menggunakan public key lama.
 - Pemisahan validitas matematis signature dan status revokasi kunci.
 - Integrasi private key terenkripsi dengan proses signing dan verification.
+- Pembaruan catatan yang menghasilkan signature baru.
+- Penolakan pembaruan catatan yang tidak ditemukan atau bukan milik pengguna.
+- Penolakan penyimpanan ketika operasi update database tidak berhasil.
 
-Pada pengujian branch crypto, 9 pengujian unit dan 1 pengujian integrasi digital signature berhasil.
+Hasil pengujian:
+- 9 pengujian unit digital signature berhasil.
+- 1 pengujian integrasi digital signature berhasil.
+- 3 pengujian updateSignedNote berhasil.
+- Pengujian API terbaru mencatat 45 test berhasil dari 8 test files.
+
+Pengujian updateSignedNote membuktikan bahwa signature baru valid untuk payload terbaru, sedangkan signature lama tidak valid untuk payload yang telah diperbarui.
 
 Pengujian lifecycle key secara langsung melalui transaksi Prisma pada database pengujian terisolasi belum dilakukan. Hal tersebut tetap menjadi batasan pengujian.
 

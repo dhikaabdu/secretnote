@@ -145,6 +145,21 @@ Alur implementasi kriptografi SecretNote adalah sebagai berikut:
 8. Catatan, signature, algoritma signature, dan signingKeyId disimpan dalam transaksi database.
 9. Public key digunakan untuk memverifikasi signature catatan.
 
+### Alur Pembaruan Catatan
+
+Ketika pengguna memperbarui catatan, aplikasi menjalankan proses berikut:
+
+1. Server memverifikasi session dan kepemilikan catatan.
+2. Server memvalidasi data yang diperbarui.
+3. Sistem mengambil signing key berstatus ACTIVE atau membuat key baru jika belum tersedia.
+4. Private key didekripsi menggunakan master key eksternal.
+5. Payload baru dibentuk menggunakan noteId, userId, title, category, dan content.
+6. Sistem membuat signature baru menggunakan Ed25519.
+7. Data catatan dan signature baru diperbarui dalam satu transaksi database.
+8. Halaman detail memverifikasi signature terhadap payload terbaru.
+
+Signature lama tidak lagi valid untuk payload yang telah berubah.
+
 ### Peran Kunci
 
 | Komponen | Fungsi |
@@ -223,45 +238,43 @@ Tujuannya untuk mencegah perubahan signing key yang berjalan bersamaan dan menja
 
 ## 7. Pengujian Keamanan
 
-Pengujian dilakukan menggunakan Node.js Test Runner.
+Pengujian dilakukan menggunakan beberapa pendekatan sesuai jenis komponen:
 
-Kelompok pengujian yang telah dijalankan mencakup:
+- Node.js Test Runner untuk pengujian unit dan integrasi modul kriptografi, autentikasi, manajemen kunci, dan validasi.
+- Vitest untuk pengujian REST API dan handler terkait.
+- Pengujian mock untuk memverifikasi perilaku fungsi yang bergantung pada Prisma dan autentikasi.
 
-- Pengujian AES-256-GCM.
-- Pengujian validasi dan autentikasi ciphertext.
-- Pengujian key manager.
-- Pengujian integrasi master key eksternal.
-- Pengujian pembuatan pasangan kunci Ed25519.
-- Pengujian signing dan verification.
-- Pengujian perubahan payload.
-- Pengujian penggunaan kunci yang salah.
-- Pengujian format signature tidak valid.
-- Pengujian integrasi private key terenkripsi dengan digital signature.
-- Pengujian autentikasi dan session.
-
-Hasil pengujian yang telah dijalankan:
+Kelompok pengujian yang telah dijalankan:
 
 | Kelompok | Pengujian Lulus |
 |---|---:|
 | AES-256-GCM | 10 |
-| Ed25519 dan integrasi signature | 10 |
-| Password | 5 |
+| Digital Signature Ed25519 | 9 |
+| Digital Signature Integration | 1 |
 | Key Manager | 4 |
 | Key Integration | 1 |
-| Validasi catatan | 9 |
+| Note Validation | 9 |
 | Authentication | 11 |
-| **Total** | **50** |
+| Password / Argon2id | 5 |
+| CRUD dan Relasi PostgreSQL | 11 |
+| REST API (Vitest) | 45 |
+| **Total** | **106** |
 
-Hasil pemeriksaan kualitas kode:
+Pengujian REST API terbaru mencatat 45 test berhasil dari 8 test files, tanpa kegagalan. Di dalamnya termasuk tiga test updateSignedNote.
+
+Pengujian updateSignedNote mencakup:
+1. Memastikan pembaruan catatan menghasilkan signature baru yang valid.
+2. Menolak pembaruan jika catatan tidak ditemukan atau bukan milik pengguna.
+3. Menolak penyimpanan jika operasi update database tidak menemukan catatan.
+
+Pengujian kualitas kode yang telah dilakukan:
 
 | Pemeriksaan | Hasil |
 |---|---|
-| TypeScript (`npx tsc --noEmit`) | PASS |
 | ESLint (`npm run lint`) | PASS |
 | Production Build (`npm run build`) | PASS |
 
-Pengujian lifecycle key secara langsung terhadap database, termasuk rotasi dan revokasi melalui transaksi Prisma, masih memerlukan pengujian integrasi terisolasi.
-
+Pengujian lifecycle key secara langsung terhadap database, termasuk rotasi dan revokasi melalui transaksi Prisma pada database pengujian terisolasi, belum dilakukan.
 ## 8. Batasan Implementasi
 
 Beberapa batasan implementasi yang perlu diperhatikan:

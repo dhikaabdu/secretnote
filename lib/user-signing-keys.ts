@@ -310,3 +310,105 @@ export async function createSignedNote(
     });
   });
 }
+
+
+/**
+ * Memperbarui catatan sekaligus membuat digital signature baru.
+ *
+ * Update data, signing key, dan signature dilakukan dalam satu
+ * transaksi agar tidak ada catatan yang tersimpan dengan signature lama.
+ */
+export async function updateSignedNote(
+  userId: string,
+  noteId: string,
+  noteData: Omit<NoteSignaturePayload, "noteId" | "userId">,
+) {
+  if (!userId || !noteId) {
+    throw new Error("User ID atau Note ID tidak valid.");
+  }
+
+  return appPrisma.$transaction(async (tx) => {
+    await lockUserKeys(tx, userId);
+
+    // Pastikan catatan dimiliki oleh pengguna yang sedang login.
+    const existingNote = await tx.note.findFirst({
+      where: {
+        id: noteId,
+        userId,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!existingNote) {
+      throw new Error("Catatan tidak ditemukan atau tidak dapat diakses.");
+    }
+
+    // Ambil signing key aktif.
+    let signingKey = await tx.userKey.findFirst({
+      where: {
+        userId,
+        status: "ACTIVE",
+        algorithm: SIGNATURE_ALGORITHM,
+      },
+      orderBy: {
+        version: "desc",
+      },
+    });
+
+    // Buat key baru jika belum tersedia.
+    if (!signingKey) {
+      const latestKey = await tx.userKey.findFirst({
+        where: { userId },
+        orderBy: { version: "desc" },
+        select: { version: true },
+      });
+
+      signingKey = await createSigningKey(
+        tx,
+        userId,
+        (latestKey?.version ?? 0) + 1,
+      );
+    }
+
+    // Dekripsi private key hanya ketika diperlukan.
+    const privateKey = await getSigningPrivateKey(
+      signingKey.encryptedPrivateKey,
+    );
+
+    // Bentuk payload terbaru menggunakan ID catatan yang sama.
+    const payload: NoteSignaturePayload = {
+      noteId,
+      userId,
+      title: noteData.title,
+      category: noteData.category,
+      content: noteData.content,
+    };
+
+    // Buat signature baru.
+    const signature = signNotePayload(payload, privateKey);
+
+    // Simpan perubahan dan signature secara atomik.
+    const result = await tx.note.updateMany({
+      where: {
+        id: noteId,
+        userId,
+      },
+      data: {
+        title: payload.title,
+        category: payload.category,
+        content: payload.content,
+        signature,
+        signatureAlgorithm: SIGNATURE_ALGORITHM,
+        signingKeyId: signingKey.id,
+      },
+    });
+
+    if (result.count === 0) {
+      throw new Error("Catatan gagal diperbarui.");
+    }
+
+    return result;
+  });
+}

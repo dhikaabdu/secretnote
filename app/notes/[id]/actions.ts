@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { appPrisma } from "@/lib/app-prisma";
 import { requireUserSession } from "@/lib/auth/user-session";
 import { validateNoteFormData } from "@/lib/note-validation";
+import { updateSignedNote } from "@/lib/user-signing-keys";
 import type { NoteFormState } from "@/lib/skema";
 
 export async function updateNote(
@@ -22,33 +23,20 @@ export async function updateNote(
   }
 
   try {
-    const result = await appPrisma.note.updateMany({
-      where: {
-        id: noteId,
-        userId: session.userId,
-      },
-      data: {
-        title: validation.values.title,
-        category: validation.values.category,
-        content: validation.values.content,
-      },
+    await updateSignedNote(session.userId, noteId, {
+      title: validation.values.title,
+      category: validation.values.category,
+      content: validation.values.content,
     });
-
-    if (result.count === 0) {
-      return {
-        status: "error",
-        message: "Catatan tidak ditemukan atau tidak dapat diakses.",
-        errors: {},
-        values: validation.values,
-      };
-    }
 
     revalidatePath("/notes");
     revalidatePath(`/notes/${noteId}`);
+    revalidatePath(`/notes/${noteId}/edit`);
 
     return {
       status: "validated",
-      message: "Catatan berhasil diperbarui.",
+      message:
+        "Catatan berhasil diperbarui dan digital signature telah diperbarui.",
       errors: {},
       values: validation.values,
     };
