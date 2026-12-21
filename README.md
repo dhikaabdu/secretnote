@@ -534,3 +534,88 @@ npx prisma migrate dev --config prisma-app.config.ts
 
 # Memeriksa status migrasi
 npx prisma migrate status --config prisma-app.config.ts
+## 14. Implementasi Kriptografi Tugas 3 — Digital Signature dan Key Management
+
+### 14.1 Digital Signature Ed25519
+
+SecretNote mengimplementasikan tanda tangan digital menggunakan algoritma Ed25519 melalui modul bawaan Node.js `node:crypto`.
+
+Tujuan implementasi:
+- Memverifikasi integritas catatan.
+- Memastikan tanda tangan dibuat menggunakan private key yang sesuai.
+- Mendeteksi perubahan payload setelah proses signing.
+
+Payload yang ditandatangani meliputi:
+- `noteId`
+- `userId`
+- `title`
+- `category`
+- `content`
+
+Payload menggunakan representasi canonical agar proses signing dan verification konsisten.
+
+Private key digunakan untuk menandatangani catatan, sedangkan public key digunakan untuk memverifikasi tanda tangan. Signature disimpan bersama catatan pada database Prisma.
+
+### 14.2 Perlindungan Private Key
+
+Private key Ed25519 disimpan dalam bentuk terenkripsi menggunakan AES-256-GCM dengan master key eksternal.
+
+Master key disimpan di luar repository aplikasi. File kunci tidak boleh dimasukkan ke GitHub atau dibagikan kepada pihak yang tidak berwenang.
+
+### 14.3 Key Management
+
+Pengelolaan signing key memiliki tiga status:
+
+| Status | Keterangan |
+|---|---|
+| ACTIVE | Digunakan untuk menandatangani catatan baru. |
+| RETIRED | Tidak digunakan untuk signing baru, tetapi public key tetap tersedia untuk verifikasi historis. |
+| REVOKED | Kunci telah dicabut dan tidak digunakan untuk signing baru. |
+
+Fungsi pengelolaan kunci:
+- `getOrCreateActiveSigningKey()`: mengambil atau membuat signing key aktif.
+- `rotateSigningKey()`: melakukan rotasi signing key.
+- `revokeSigningKey()`: mencabut signing key.
+- `getSigningPrivateKey()`: mendekripsi private key ketika dibutuhkan.
+- `createSignedNote()`: membuat catatan dan tanda tangan digital dalam satu transaksi.
+
+Proses pengelolaan kunci menggunakan PostgreSQL advisory transaction lock berdasarkan userId untuk membantu mencegah operasi bersamaan yang bertentangan.
+
+Public key lama tetap disimpan agar tanda tangan historis dapat diverifikasi. Hasil verifikasi matematis signature dibedakan dari status kepercayaan kunci.
+
+### 14.4 Integrasi pada Alur Aplikasi
+
+Proses pembuatan catatan baru terintegrasi dengan digital signature:
+1. Pengguna mengisi formulir catatan.
+2. Server memvalidasi input dan session pengguna.
+3. Sistem mengambil atau membuat signing key aktif.
+4. Private key didekripsi menggunakan master key.
+5. Sistem menandatangani payload catatan menggunakan Ed25519.
+6. Catatan dan signature disimpan dalam satu transaksi database.
+7. Halaman detail catatan menampilkan hasil verifikasi signature.
+
+Halaman detail juga menampilkan informasi algoritma dan status signing key.
+
+### 14.5 Pengujian Digital Signature
+
+Pengujian digital signature mencakup:
+- Pembuatan pasangan kunci Ed25519.
+- Signing dan verification payload yang valid.
+- Perubahan isi catatan setelah signing.
+- Penggunaan pasangan kunci yang berbeda.
+- Validasi format signature.
+- Perubahan title.
+- Penolakan private key dengan algoritma yang tidak sesuai.
+- Verifikasi signature historis menggunakan public key lama.
+- Pemisahan validitas matematis signature dan status revokasi kunci.
+- Integrasi private key terenkripsi dengan proses signing dan verification.
+
+Pada pengujian branch crypto, 9 pengujian unit dan 1 pengujian integrasi digital signature berhasil.
+
+Pengujian lifecycle key secara langsung melalui transaksi Prisma pada database pengujian terisolasi belum dilakukan. Hal tersebut tetap menjadi batasan pengujian.
+
+### 14.6 Batasan Keamanan
+
+AES-256-GCM telah digunakan untuk melindungi private key Ed25519. Namun, enkripsi isi catatan secara otomatis pada seluruh proses penyimpanan permanen melalui Prisma belum diimplementasikan.
+
+Dengan demikian, keberhasilan digital signature tidak boleh diartikan bahwa seluruh isi catatan telah terenkripsi.

@@ -56,3 +56,6 @@ next-env.d.ts
 /.claude/
 /.windsurf/
 skills-lock.json
+
+# Local lab credentials and session cookies
+.lab/

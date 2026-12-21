@@ -1,150 +1,284 @@
-
 # KEPUTUSAN KEAMANAN KRIPTOGRAFI SECRETNOTE
 
 ## 1. Tujuan
 
-Dokumen ini menjelaskan keputusan keamanan kriptografi pada aplikasi SecretNote untuk melindungi kerahasiaan dan integritas data catatan pengguna.
+Dokumen ini menjelaskan keputusan desain dan implementasi kriptografi pada aplikasi SecretNote dalam rangka integrasi kriptografi kunci publik dan manajemen kunci.
 
-Implementasi menggunakan mekanisme Authenticated Encryption with Associated Data (AEAD) untuk memastikan data yang dienkripsi hanya dapat dibaca menggunakan kunci yang benar serta dapat dideteksi apabila mengalami perubahan.
+Implementasi menggabungkan dua mekanisme utama:
+
+1. **AES-256-GCM** untuk melindungi private key melalui enkripsi simetris.
+2. **Ed25519 Digital Signature** untuk memberikan verifikasi integritas dan autentisitas catatan.
+
+Dokumen ini juga menjelaskan alternatif algoritma, alasan pemilihan, pengelolaan kunci, serta batasan implementasi.
 
 ## 2. Persyaratan Keamanan
 
 Persyaratan keamanan yang diterapkan meliputi:
 
-1. Kerahasiaan: isi catatan tidak dapat dibaca tanpa kunci enkripsi yang benar.
-2. Integritas: perubahan terhadap ciphertext harus dapat dideteksi.
-3. Autentikasi: proses dekripsi harus memverifikasi authentication tag.
-4. Keamanan kunci: kunci dibuat menggunakan Cryptographically Secure Pseudo-Random Number Generator (CSPRNG).
-5. Pemisahan kunci: kunci disimpan di luar repository aplikasi.
-6. Validasi input: data terenkripsi harus melalui pemeriksaan format dan parameter.
-7. Fail closed: proses dekripsi ditolak apabila autentikasi atau validasi gagal.
+1. Integritas catatan: perubahan isi catatan dapat dideteksi melalui verifikasi tanda tangan digital.
+2. Autentisitas: tanda tangan dapat diverifikasi menggunakan public key yang sesuai.
+3. Kerahasiaan private key: private key tidak disimpan dalam bentuk plaintext di database.
+4. Pemisahan kunci: master key disimpan di luar repository aplikasi.
+5. Manajemen kunci: mendukung pembuatan, rotasi, dan revokasi signing key.
+6. Verifikasi historis: public key lama tetap disimpan untuk memverifikasi tanda tangan sebelumnya.
+7. Fail closed: proses verifikasi atau dekripsi ditolak apabila validasi gagal.
+8. Konsistensi data: proses penandatanganan dan penyimpanan catatan dilakukan dalam satu transaksi database.
 
-## 3. Mekanisme Kriptografi yang Dipilih
+## 3. Alternatif Mekanisme Kriptografi
 
-Mekanisme yang digunakan adalah AES-256-GCM (Advanced Encryption Standard - 256-bit Galois/Counter Mode).
+Beberapa alternatif dipertimbangkan untuk memenuhi kebutuhan digital signature.
 
-AES-256-GCM merupakan mekanisme AEAD yang memberikan dua perlindungan utama:
+### 3.1 Alternatif 1: Ed25519
 
-- Confidentiality: melindungi kerahasiaan plaintext.
-- Integrity and authenticity: mendeteksi perubahan data melalui authentication tag.
+Ed25519 merupakan algoritma tanda tangan digital berbasis elliptic-curve cryptography.
 
-Mekanisme ini dipilih karena dapat memberikan perlindungan kerahasiaan dan integritas dalam satu proses enkripsi.
+Karakteristik:
 
-Implementasi menggunakan modul `node:crypto` bawaan Node.js.
+- Menghasilkan pasangan public key dan private key.
+- Mendukung proses signing dan verification.
+- Ukuran public key dan signature relatif ringkas.
+- Mendukung verifikasi integritas dan autentisitas data.
+- Menggunakan API kriptografi bawaan Node.js.
 
-## 4. Parameter Kriptografi
+Kelebihan:
+- Ukuran kunci dan signature relatif kecil.
+- Performa signing dan verification yang baik.
+- Tidak memerlukan konfigurasi parameter kurva secara manual.
+- Cocok untuk kebutuhan digital signature aplikasi.
+
+Keterbatasan:
+- Membutuhkan perlindungan private key yang memadai.
+- Verifikasi signature memerlukan public key yang sesuai.
+- Status kepercayaan kunci tetap perlu dikelola oleh aplikasi.
+
+### 3.2 Alternatif 2: RSA-PSS
+
+RSA-PSS merupakan mekanisme tanda tangan digital berbasis RSA dengan probabilistic signature padding.
+
+Karakteristik:
+
+- Menggunakan pasangan public key dan private key RSA.
+- Mendukung signing dan verification.
+- Memerlukan ukuran kunci dan parameter hash/padding yang sesuai.
+
+Kelebihan:
+- Banyak digunakan dalam sistem dan infrastruktur keamanan.
+- Memiliki dukungan luas pada berbagai platform.
+- Cocok untuk kebutuhan kompatibilitas dengan sistem berbasis RSA.
+
+Keterbatasan:
+- Ukuran kunci dan signature lebih besar dibandingkan Ed25519 pada konfigurasi umum.
+- Membutuhkan perhatian terhadap ukuran kunci dan parameter padding.
+- Pengelolaan parameter lebih kompleks.
+
+### 3.3 Perbandingan Alternatif
+
+| Kriteria | Ed25519 | RSA-PSS |
+|---|---|---|
+| Jenis mekanisme | Digital Signature | Digital Signature |
+| Dasar kriptografi | Elliptic Curve | Integer Factorization |
+| Ukuran kunci | Relatif kecil | Relatif besar |
+| Ukuran signature | 64 byte | Bergantung ukuran modulus |
+| Performa | Efisien | Bergantung ukuran kunci |
+| Konfigurasi | Relatif sederhana | Memerlukan parameter RSA dan padding |
+| Penggunaan | Signing dan verification | Signing dan verification |
+
+### 3.4 Keputusan Pemilihan
+
+SecretNote memilih **Ed25519** sebagai algoritma digital signature.
+
+Pertimbangannya adalah ukuran kunci dan signature yang ringkas, performa yang baik, konfigurasi yang relatif sederhana, serta dukungan pada modul `node:crypto`.
+
+RSA-PSS tetap menjadi alternatif yang layak, khususnya apabila diperlukan kompatibilitas dengan sistem eksternal yang menggunakan RSA.
+
+## 4. Mekanisme Kriptografi yang Diimplementasikan
+
+Implementasi menggunakan dua mekanisme kriptografi dengan fungsi berbeda.
+
+### 4.1 Ed25519 Digital Signature
+
+Ed25519 digunakan untuk menandatangani payload catatan yang terdiri dari:
+
+- noteId
+- userId
+- title
+- category
+- content
+
+Payload dikonstruksi menggunakan format canonical yang telah ditentukan agar data yang ditandatangani dan diverifikasi memiliki representasi konsisten.
+
+Proses signing menggunakan private key, sedangkan proses verification menggunakan public key.
+
+Jika isi catatan mengalami perubahan setelah ditandatangani, verifikasi signature akan gagal.
+
+### 4.2 AES-256-GCM untuk Perlindungan Private Key
+
+AES-256-GCM digunakan untuk mengenkripsi private key Ed25519 sebelum disimpan ke database.
+
+Parameter kriptografi:
 
 | Parameter | Nilai |
 |---|---|
 | Algoritma | AES-256-GCM |
-| Panjang kunci | 256 bit (32 byte) |
-| Nonce / IV | 96 bit (12 byte) |
-| Authentication tag | 128 bit (16 byte) |
+| Panjang kunci | 256 bit |
+| Nonce / IV | 96 bit |
+| Authentication tag | 128 bit |
 | AAD | SecretNote:v1:aes-256-gcm |
 | Key generation | crypto.randomBytes() |
-| Encoding penyimpanan | Base64 |
+| Encoding | Base64 |
 
-Nonce dihasilkan secara acak menggunakan `randomBytes(12)` pada setiap proses enkripsi.
+AES-256-GCM memberikan kerahasiaan dan autentikasi ciphertext melalui authentication tag.
 
-Nonce harus unik untuk setiap proses enkripsi menggunakan kunci yang sama. Karena nonce dibuat secara acak, keunikannya bersifat probabilistik dan bukan jaminan mutlak. Penggunaan ulang nonce pada AES-GCM harus dihindari karena dapat membahayakan kerahasiaan dan integritas data.
+Dengan demikian, private key tidak disimpan sebagai plaintext pada kolom database.
 
-## 5. Additional Authenticated Data (AAD)
+## 5. Arsitektur dan Alur Data
 
-Implementasi menggunakan AAD dengan nilai tetap:
+Alur implementasi kriptografi SecretNote adalah sebagai berikut:
 
-`SecretNote:v1:aes-256-gcm`
+1. Pengguna membuat catatan melalui aplikasi.
+2. Server mengambil signing key dengan status ACTIVE.
+3. Jika belum tersedia, sistem membuat pasangan kunci Ed25519 baru.
+4. Private key dienkripsi menggunakan AES-256-GCM dengan master key.
+5. Private key terenkripsi dan public key disimpan pada tabel UserKey.
+6. Server mendekripsi private key ketika dibutuhkan untuk signing.
+7. Payload catatan ditandatangani menggunakan Ed25519.
+8. Catatan, signature, algoritma signature, dan signingKeyId disimpan dalam transaksi database.
+9. Public key digunakan untuk memverifikasi signature catatan.
 
-AAD merupakan data tambahan yang diautentikasi bersama ciphertext, tetapi tidak ikut dienkripsi.
+### Peran Kunci
 
-Nilai AAD digunakan sebagai konteks tetap untuk format enkripsi SecretNote dan diatur melalui fungsi `setAAD()` pada proses enkripsi dan dekripsi.
+| Komponen | Fungsi |
+|---|---|
+| Master Key | Melindungi private key Ed25519 |
+| Private Key Ed25519 | Menandatangani payload catatan |
+| Public Key Ed25519 | Memverifikasi signature |
+| Signature | Bukti kriptografis yang diverifikasi terhadap payload |
+| Signing Key ID | Menghubungkan catatan dengan signing key yang digunakan |
 
-Pada implementasi ini, metadata `version` dan `algorithm` divalidasi secara terpisah melalui pemeriksaan struktur data. Keduanya tidak dimasukkan secara dinamis ke dalam AAD.
+## 6. Manajemen Kunci
 
-Apabila nilai AAD tidak sesuai dengan nilai yang ditentukan, proses dekripsi akan ditolak.
+Manajemen signing key menggunakan tiga status utama.
 
-## 6. Pengelolaan Kunci
+| Status | Fungsi |
+|---|---|
+| ACTIVE | Kunci yang digunakan untuk signing catatan baru |
+| RETIRED | Kunci lama yang tidak digunakan untuk signing baru, tetapi public key tetap tersedia |
+| REVOKED | Kunci yang dicabut dan tidak boleh digunakan untuk signing baru |
 
-Kunci enkripsi dibuat menggunakan fungsi `generateKey()` yang memanfaatkan `randomBytes(32)` dari modul `node:crypto`.
+### 6.1 Key Generation
 
-Kunci disimpan secara terpisah dari repository aplikasi pada lokasi:
+Pasangan kunci dibuat menggunakan:
+
+`generateSigningKeyPair()`
+
+Private key dienkripsi menggunakan AES-256-GCM sebelum disimpan ke database.
+
+Setiap pengguna memiliki versi signing key yang dicatat melalui kolom `version`.
+
+### 6.2 Key Storage
+
+Private key terenkripsi disimpan pada kolom `encryptedPrivateKey` dalam tabel UserKey.
+
+Public key disimpan pada kolom `publicKey`.
+
+Master key disimpan di luar repository aplikasi pada lokasi:
 
 `D:\SECRETNOTE-SECRETS\secret-note.key`
 
-Pengelolaan kunci dilakukan melalui:
+Master key tidak boleh diunggah ke repository GitHub.
 
-- `saveKey()`: menghasilkan dan menyimpan kunci baru.
-- `loadKey()`: membaca serta memvalidasi kunci yang tersimpan.
+### 6.3 Key Rotation
 
-Kunci disimpan dalam format Base64 dan divalidasi agar memiliki panjang 32 byte setelah proses decoding.
+Rotasi dilakukan melalui fungsi:
 
-Penyimpanan menggunakan mekanisme pembuatan file tanpa menimpa file kunci yang sudah tersedia.
+`rotateSigningKey()`
 
-File kunci tidak boleh diunggah ke repository GitHub dan harus dilindungi dari akses pihak yang tidak berwenang.
+Proses rotasi:
 
-Pada lingkungan Windows, akses terhadap direktori dan file kunci dibatasi menggunakan Windows Access Control List (ACL).
+1. Mengunci proses perubahan kunci untuk pengguna terkait.
+2. Mengubah seluruh Ed25519 key berstatus ACTIVE menjadi RETIRED.
+3. Menentukan versi berikutnya berdasarkan versi tertinggi.
+4. Membuat pasangan kunci Ed25519 baru.
+5. Menyimpan kunci baru dengan status ACTIVE.
 
-## 7. Validasi dan Penanganan Kegagalan
+Public key lama tetap dipertahankan untuk verifikasi historis.
 
-Implementasi menerapkan validasi terhadap:
+### 6.4 Key Revocation
 
-1. Tipe dan panjang kunci.
-2. Versi dan algoritma enkripsi.
-3. Format Base64.
-4. Panjang nonce dan authentication tag.
-5. Kesesuaian AAD.
-6. Integritas ciphertext dan authentication tag.
+Revokasi dilakukan melalui fungsi:
 
-Apabila terjadi perubahan ciphertext, nonce, AAD, authentication tag, atau penggunaan kunci yang salah, proses dekripsi akan gagal.
+`revokeSigningKey()`
 
-Plaintext hanya dikembalikan setelah proses autentikasi berhasil melalui `decipher.final()`.
+Proses ini memeriksa kepemilikan kunci dan status sebelumnya, kemudian mengubah status menjadi REVOKED serta mencatat waktu pencabutan.
 
-Pendekatan ini menerapkan prinsip fail closed, yaitu menolak pemrosesan data apabila validasi atau autentikasi tidak berhasil.
+Kunci yang telah dicabut tidak dapat dipilih untuk signing baru melalui alur aplikasi.
 
-## 8. Pengujian Keamanan
+Signature lama masih dapat diverifikasi secara matematis menggunakan public key terkait. Namun, hasil verifikasi kriptografis tidak otomatis berarti kunci tersebut masih dipercaya. Status revokasi harus diperiksa sebagai bagian dari kebijakan kepercayaan aplikasi.
 
-Pengujian otomatis dilakukan menggunakan Node.js Test Runner.
+### 6.5 Transaction Locking
 
-Skenario pengujian mencakup:
+Proses pembuatan, signing, rotasi, dan revokasi menggunakan PostgreSQL advisory transaction lock berdasarkan userId.
 
-- Enkripsi dan dekripsi normal.
-- Pemrosesan catatan kosong.
-- Perbedaan nonce pada setiap enkripsi.
-- Penolakan penggunaan kunci yang salah.
-- Penolakan ciphertext yang dimodifikasi.
-- Validasi nilai AAD.
-- Penolakan AAD yang dimodifikasi.
-- Penolakan authentication tag yang dimodifikasi.
-- Penolakan nonce yang dimodifikasi.
-- Penolakan representasi Base64 tidak valid.
-- Pembuatan dan penyimpanan kunci.
-- Pembacaan kembali kunci.
-- Pencegahan penimpaan kunci lama.
-- Penolakan file kunci tidak valid.
-- Integrasi kunci eksternal dengan proses enkripsi dan dekripsi.
+Tujuannya untuk mencegah perubahan signing key yang berjalan bersamaan dan menjaga konsistensi proses signing dengan status kunci.
 
-Hasil pengujian:
+## 7. Pengujian Keamanan
 
-| Kelompok | Jumlah Pengujian | Berhasil |
-|---|---:|---:|
-| AES-256-GCM dan AAD | 10 | 10 |
-| Key Management | 4 | 4 |
-| Key Integration | 1 | 1 |
-| **Total** | **15** | **15** |
+Pengujian dilakukan menggunakan Node.js Test Runner.
 
-## 9. Batasan Implementasi
+Kelompok pengujian yang telah dijalankan mencakup:
 
-Implementasi kriptografi AES-256-GCM dan pengelolaan kunci telah dibuat serta diuji secara terpisah melalui modul dan pengujian otomatis.
+- Pengujian AES-256-GCM.
+- Pengujian validasi dan autentikasi ciphertext.
+- Pengujian key manager.
+- Pengujian integrasi master key eksternal.
+- Pengujian pembuatan pasangan kunci Ed25519.
+- Pengujian signing dan verification.
+- Pengujian perubahan payload.
+- Pengujian penggunaan kunci yang salah.
+- Pengujian format signature tidak valid.
+- Pengujian integrasi private key terenkripsi dengan digital signature.
+- Pengujian autentikasi dan session.
 
-Namun, mekanisme enkripsi tersebut belum diintegrasikan secara langsung ke proses penyimpanan permanen isi catatan melalui Prisma.
+Hasil pengujian yang telah dijalankan:
 
-Dengan demikian, pengujian yang dilakukan membuktikan fungsi enkripsi, dekripsi, validasi, dan pengelolaan kunci pada modul kriptografi, bukan membuktikan enkripsi end-to-end pada seluruh alur penyimpanan catatan aplikasi.
+| Kelompok | Pengujian Lulus |
+|---|---:|
+| AES-256-GCM | 10 |
+| Ed25519 dan integrasi signature | 10 |
+| Password | 5 |
+| Key Manager | 4 |
+| Key Integration | 1 |
+| Validasi catatan | 9 |
+| Authentication | 11 |
+| **Total** | **50** |
 
-## 10. Kesimpulan
+Hasil pemeriksaan kualitas kode:
 
-Berdasarkan implementasi dan pengujian yang telah dilakukan, SecretNote menggunakan AES-256-GCM sebagai mekanisme AEAD untuk melindungi kerahasiaan dan integritas data melalui modul kriptografi.
+| Pemeriksaan | Hasil |
+|---|---|
+| TypeScript (`npx tsc --noEmit`) | PASS |
+| ESLint (`npm run lint`) | PASS |
+| Production Build (`npm run build`) | PASS |
 
-Penggunaan AAD, authentication tag, validasi input, serta pengelolaan kunci di luar repository menjadi bagian dari penerapan keamanan kriptografi pada aplikasi.
+Pengujian lifecycle key secara langsung terhadap database, termasuk rotasi dan revokasi melalui transaksi Prisma, masih memerlukan pengujian integrasi terisolasi.
 
-Seluruh 15 skenario pengujian otomatis berhasil dijalankan dengan hasil 15 lulus dan 0 gagal.
+## 8. Batasan Implementasi
 
-Implementasi ini memenuhi kebutuhan pengujian kriptografi pada modul yang dikembangkan, dengan catatan bahwa integrasi enkripsi ke penyimpanan permanen catatan masih menjadi batasan implementasi.
+Beberapa batasan implementasi yang perlu diperhatikan:
+
+1. AES-256-GCM telah digunakan untuk melindungi private key, tetapi tidak berarti seluruh isi catatan yang disimpan di database telah dienkripsi.
+2. Digital signature memberikan verifikasi integritas dan autentisitas berdasarkan public key, bukan kerahasiaan isi catatan.
+3. Status RETIRED dan REVOKED merupakan kebijakan kepercayaan aplikasi yang harus diperiksa secara terpisah dari hasil verifikasi matematis signature.
+4. Master key eksternal harus tersedia pada lingkungan deployment agar private key dapat didekripsi.
+5. Pengujian lifecycle key yang melibatkan database belum dinyatakan selesai sebelum dilakukan terhadap database pengujian terisolasi.
+6. Implementasi ini tidak mengklaim menyediakan trusted timestamp atau non-repudiation yang dijamin oleh pihak ketiga.
+
+## 9. Kesimpulan
+
+SecretNote mengintegrasikan Ed25519 Digital Signature untuk memberikan verifikasi integritas dan autentisitas catatan, serta AES-256-GCM untuk melindungi private key yang disimpan dalam database.
+
+Manajemen kunci mencakup pembuatan, penyimpanan, rotasi, dan revokasi signing key. Public key lama dipertahankan agar signature historis tetap dapat diperiksa.
+
+Berdasarkan pengujian yang telah dijalankan, 50 pengujian otomatis berhasil, pemeriksaan TypeScript dan ESLint berhasil, serta production build berhasil diselesaikan.
+
+Pengujian lifecycle key melalui database terisolasi tetap menjadi tahapan verifikasi lanjutan sebelum implementasi dinyatakan sepenuhnya tervalidasi.

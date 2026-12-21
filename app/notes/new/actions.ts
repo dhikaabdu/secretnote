@@ -2,8 +2,8 @@
 "use server";
 
 import { requireUserSession } from "@/lib/auth/user-session";
-import { appPrisma } from "@/lib/app-prisma";
 import { validateNoteFormData } from "@/lib/note-validation";
+import { createSignedNote } from "@/lib/user-signing-keys";
 import type { NoteFormState } from "@/lib/skema";
 
 export async function validateNewNote(
@@ -19,18 +19,15 @@ export async function validateNewNote(
   }
 
   try {
-    await appPrisma.note.create({
-      data: {
-        title: validation.values.title,
-        category: validation.values.category,
-        content: validation.values.content,
-        userId: session.userId,
-      },
+    await createSignedNote(session.userId, {
+      title: validation.values.title,
+      category: validation.values.category,
+      content: validation.values.content,
     });
 
     return {
       status: "validated",
-      message: "Catatan berhasil disimpan.",
+      message: "Catatan berhasil disimpan dan ditandatangani secara digital.",
       errors: {},
       values: {
         title: "",
