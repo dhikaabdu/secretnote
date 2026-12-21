@@ -1,317 +1,386 @@
 openapi: 3.1.0
-
 info:
-  title: SecretNote API
+  title: SecretNote Notes API
   version: 1.0.0
-  description: REST API untuk pengelolaan catatan pribadi pada aplikasi SecretNote.
-
+  description: API catatan v1. Akses membutuhkan cookie sesi SecretNote yang valid.
 servers:
-  - url: http://localhost:3000
-    description: Local development server
-
+  - url: http://localhost:3000/api/v1
+    description: Server pengembangan lokal
 security:
-  - SessionCookie: []
-
+  - sessionCookie: []
+tags:
+  - name: Notes
+    description: Operasi catatan milik pengguna yang sedang masuk
 paths:
-  /api/v1/notes:
+  /notes:
     get:
-      summary: Mendapatkan daftar catatan
-      description: Mengambil seluruh catatan milik pengguna yang sedang login.
-      operationId: getNotes
+      operationId: listNotes
+      summary: Mendapatkan catatan pengguna aktif
+      tags:
+        - Notes
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Batas"
+        - $ref: "#/components/parameters/Category"
       responses:
         "200":
-          description: Daftar catatan berhasil diperoleh.
+          description: Daftar catatan dan metadata pagination
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Note"
-                  meta:
-                    type: object
-                    properties:
-                      total:
-                        type: integer
-                required: [data, meta]
+                $ref: "#/components/schemas/NoteListResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/Problem"
         "500":
-          $ref: "#/components/responses/InternalServerError"
-
+          $ref: "#/components/responses/Problem"
     post:
-      summary: Membuat catatan baru
-      description: Membuat catatan untuk pengguna yang sedang login.
       operationId: createNote
+      summary: Membuat catatan untuk pengguna aktif
+      tags:
+        - Notes
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NoteInput"
+              $ref: "#/components/schemas/CreateNote"
       responses:
         "201":
-          description: Catatan berhasil dibuat.
+          description: Catatan berhasil dibuat
           headers:
             Location:
-              description: URL detail catatan yang baru dibuat.
+              description: Path relatif menuju detail catatan yang baru dibuat.
               schema:
                 type: string
+                format: uri-reference
+                example: /api/v1/notes/c123456789012345678901234
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  data:
-                    $ref: "#/components/schemas/Note"
-                required: [data]
+                $ref: "#/components/schemas/NoteResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/Problem"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
         "422":
-          $ref: "#/components/responses/ValidationError"
+          $ref: "#/components/responses/Problem"
         "500":
-          $ref: "#/components/responses/InternalServerError"
-
-  /api/v1/notes/{id}:
+          $ref: "#/components/responses/Problem"
+  /notes/{id}:
     parameters:
-      - name: id
-        in: path
-        required: true
-        description: ID catatan yang akan diakses.
-        schema:
-          type: string
-
+      - $ref: "#/components/parameters/NoteId"
     get:
-      summary: Mendapatkan detail catatan
-      description: Mengambil detail catatan yang dimiliki pengguna yang sedang login.
-      operationId: getNoteById
+      operationId: getNote
+      summary: Mendapatkan detail catatan milik pengguna aktif
+      tags:
+        - Notes
       responses:
         "200":
-          description: Detail catatan berhasil diperoleh.
+          description: Detail catatan
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  data:
-                    $ref: "#/components/schemas/Note"
-                required: [data]
+                $ref: "#/components/schemas/NoteResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/Problem"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "#/components/responses/Problem"
         "500":
-          $ref: "#/components/responses/InternalServerError"
-
+          $ref: "#/components/responses/Problem"
     patch:
-      summary: Memperbarui catatan
-      description: Memperbarui catatan milik pengguna yang sedang login.
-      operationId: updateNote
+      operationId: patchNote
+      summary: Memperbarui sebagian field catatan milik pengguna aktif
+      tags:
+        - Notes
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NoteInput"
+              $ref: "#/components/schemas/PatchNote"
       responses:
         "200":
-          description: Catatan berhasil diperbarui.
+          description: Catatan berhasil diperbarui
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  data:
-                    $ref: "#/components/schemas/Note"
-                required: [data]
+                $ref: "#/components/schemas/NoteResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/Problem"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/Problem"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
         "422":
-          $ref: "#/components/responses/ValidationError"
+          $ref: "#/components/responses/Problem"
         "500":
-          $ref: "#/components/responses/InternalServerError"
-
+          $ref: "#/components/responses/Problem"
     delete:
-      summary: Menghapus catatan
-      description: Menghapus catatan milik pengguna yang sedang login.
       operationId: deleteNote
+      summary: Menghapus catatan milik pengguna aktif
+      tags:
+        - Notes
       responses:
         "204":
-          description: Catatan berhasil dihapus. Tidak ada response body.
+          description: Catatan berhasil dihapus tanpa response body
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/Problem"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "#/components/responses/Problem"
         "500":
-          $ref: "#/components/responses/InternalServerError"
-
-  /api/v1/references:
+          $ref: "#/components/responses/Problem"
+  /users/{userId}/notes:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/Page"
+      - $ref: "#/components/parameters/Batas"
+      - $ref: "#/components/parameters/Category"
     get:
-      summary: Mencari referensi pengetahuan dari Wikipedia
-      operationId: searchWikipediaReferences
-      parameters:
-        - name: query
-          in: query
-          required: true
-          description: Kata kunci pencarian minimal 2 dan maksimal 100 karakter.
-          schema:
-            type: string
-            minLength: 2
-            maxLength: 100
-          example: kriptografi
+      operationId: listUserNotes
+      summary: Mendapatkan relasi catatan pengguna aktif
+      description: Hanya data pengguna yang sama dengan sesi aktif yang dikembalikan.
+      tags:
+        - Notes
       responses:
         "200":
-          description: Referensi berhasil ditemukan.
+          description: Daftar catatan pengguna dan metadata pagination
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/WikipediaReference"
-                  meta:
-                    type: object
-                    properties:
-                      query:
-                        type: string
-                      total:
-                        type: integer
-                required: [data, meta]
+                $ref: "#/components/schemas/NoteListResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
-          $ref: "#/components/responses/Unauthorized"
-        "422":
-          $ref: "#/components/responses/ValidationError"
-        "503":
-          $ref: "#/components/responses/ServiceUnavailable"
-  /api/v1/admin/users:
-    get:
-      summary: Mendapatkan daftar pengguna
-      description: Endpoint khusus ADMIN untuk mengambil daftar pengguna tanpa informasi password hash.
-      operationId: getAdminUsers
-      responses:
-        "200":
-          description: Daftar pengguna berhasil diperoleh.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/AdminUser"
-                  meta:
-                    type: object
-                    properties:
-                      total:
-                        type: integer
-                required: [data, meta]
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
         "500":
-          $ref: "#/components/responses/InternalServerError"
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
-    SessionCookie:
+    sessionCookie:
       type: apiKey
       in: cookie
       name: secretnote_session
-      description: Cookie session yang diterbitkan setelah pengguna berhasil login.
-
+  headers:
+    CacheControl:
+      description: Respons privat yang tidak boleh disimpan di cache.
+      schema:
+        type: string
+        const: private, no-store
+  parameters:
+    NoteId:
+      name: id
+      in: path
+      required: true
+      description: ID CUID catatan.
+      schema:
+        $ref: "#/components/schemas/Cuid"
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: ID CUID pengguna pada sesi aktif.
+      schema:
+        $ref: "#/components/schemas/Cuid"
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Nomor halaman; default 1.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 10000
+        default: 1
+    Batas:
+      name: batas
+      in: query
+      required: false
+      description: Jumlah catatan per halaman; default 20, maksimum 50.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+    Category:
+      name: category
+      in: query
+      required: false
+      schema:
+        $ref: "#/components/schemas/NoteCategory"
+  responses:
+    Problem:
+      description: Kesalahan dalam format Problem Details RFC 9457.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/CacheControl"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
-    AdminUser:
-      type: object
-      required: [id, username, email, role, createdAt]
-      properties:
-        id:
-          type: string
-        username:
-          type: string
-        email:
-          type: string
-          format: email
-        role:
-          type: string
-          enum: [ADMIN, USER]
-        createdAt:
-          type: string
-          format: date-time
-    NoteInput:
+    Cuid:
+      type: string
+      pattern: "^[cC][a-z0-9]{7,}$"
+      description: Format yang diterima oleh validator Zod string().cuid().
+      examples:
+        - c123456789012345678901234
+    NoteCategory:
+      type: string
+      enum:
+        - Personal
+        - Akademik
+        - Produktivitas
+        - Lainnya
+    CreateNote:
       type: object
       additionalProperties: false
-      required: [title, category, content]
+      required:
+        - title
+        - content
       properties:
         title:
           type: string
           minLength: 1
           maxLength: 100
-          example: Catatan Kuliah
-        category:
-          type: string
-          enum:
-            - Personal
-            - Akademik
-            - Produktivitas
-            - Lainnya
-          example: Akademik
+          description: Dipangkas sebelum validasi dan penyimpanan.
         content:
           type: string
           minLength: 1
           maxLength: 20000
-          example: Materi pembelajaran keamanan aplikasi web.
-
-    WikipediaReference:
+          description: Dipangkas sebelum validasi dan penyimpanan.
+        category:
+          oneOf:
+            - $ref: "#/components/schemas/NoteCategory"
+            - type: "null"
+    PatchNote:
       type: object
-      required: [title, description, excerpt, url, source]
+      additionalProperties: false
+      minProperties: 1
       properties:
         title:
           type: string
-        description:
+          minLength: 1
+          maxLength: 100
+          description: Dipangkas sebelum validasi dan penyimpanan.
+        content:
           type: string
-        excerpt:
-          type: string
-        url:
-          type: string
-          format: uri
-        source:
-          type: string
-          example: Wikipedia
+          minLength: 1
+          maxLength: 20000
+          description: Dipangkas sebelum validasi dan penyimpanan.
+        category:
+          oneOf:
+            - $ref: "#/components/schemas/NoteCategory"
+            - type: "null"
     Note:
-      allOf:
-        - $ref: "#/components/schemas/NoteInput"
-        - type: object
-          required: [id, userId, createdAt, updatedAt]
-          properties:
-            id:
-              type: string
-            userId:
-              type: string
-            createdAt:
-              type: string
-              format: date-time
-            updatedAt:
-              type: string
-              format: date-time
-
-    ProblemDetails:
       type: object
-      description: Format error berdasarkan RFC 9457.
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - content
+        - category
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Cuid"
+        title:
+          type: string
+        content:
+          type: string
+        category:
+          oneOf:
+            - $ref: "#/components/schemas/NoteCategory"
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NoteResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+      properties:
+        data:
+          $ref: "#/components/schemas/Note"
+    NoteListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Note"
+        pagination:
+          type: object
+          additionalProperties: false
+          required:
+            - page
+            - batas
+            - total
+            - totalPages
+          properties:
+            page:
+              type: integer
+              minimum: 1
+            batas:
+              type: integer
+              minimum: 1
+              maximum: 50
+            total:
+              type: integer
+              minimum: 0
+            totalPages:
+              type: integer
+              minimum: 0
+    Problem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - instance
       properties:
         type:
           type: string
-          format: uri-reference
+          const: about:blank
         title:
           type: string
         status:
@@ -320,54 +389,17 @@ components:
           type: string
         instance:
           type: string
-          format: uri-reference
-      required: [type, title, status, detail]
-
-  responses:
-    BadRequest:
-      description: Request body bukan JSON yang valid.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetails"
-
-    Unauthorized:
-      description: Autentikasi diperlukan atau session tidak valid.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetails"
-
-    Forbidden:
-      description: Pengguna tidak memiliki role ADMIN yang diperlukan.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetails"
-    NotFound:
-      description: Catatan tidak ditemukan atau bukan milik pengguna.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetails"
-
-    ValidationError:
-      description: Request JSON valid tetapi tidak memenuhi aturan validasi.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetails"
-
-    ServiceUnavailable:
-      description: Layanan Wikipedia tidak dapat dihubungi.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetails"
-
-    InternalServerError:
-      description: Terjadi kesalahan internal server.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetails"
+          description: Path request tanpa query string.
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - path
+              - message
+            properties:
+              path:
+                type: string
+              message:
+                type: string

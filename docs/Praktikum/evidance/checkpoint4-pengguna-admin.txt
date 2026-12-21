@@ -1,0 +1,9 @@
+HTTP/1.1 200 OK
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch
+content-type: application/json
+Date: Fri, 18 Dec 2026 14:02:47 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+[{"id":"i8co0RKdOnBI6y6MpkTGtv6RbnUFD26l","name":"A Uji","email":"a@contoh.test","role":"PENGGUNA"},{"id":"CFzSpvqiqDFtRRP7dh72PmUPy7nliGP6","name":"Injection Test","email":"admin@contoh.test","role":"ADMIN"},{"id":"J9iGLXaBeikdSYcLDZvtWdBaXCnSoXRt","name":"B Uji","email":"b@contoh.test","role":"PENGGUNA"}]

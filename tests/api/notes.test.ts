@@ -1,12 +1,19 @@
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  readCurrentUserSession: vi.fn(),
   authenticateApiRequest: vi.fn(),
   findMany: vi.fn(),
+  count: vi.fn(),
   create: vi.fn(),
   findFirst: vi.fn(),
   updateMany: vi.fn(),
   deleteMany: vi.fn(),
+}));
+
+vi.mock("@/lib/auth/user-session", () => ({
+  readCurrentUserSession: mocks.readCurrentUserSession,
 }));
 
 vi.mock("@/lib/api/auth", () => ({
@@ -15,8 +22,27 @@ vi.mock("@/lib/api/auth", () => ({
 
 vi.mock("@/lib/app-prisma", () => ({
   appPrisma: {
+    $transaction: vi.fn(
+      async (
+        callback: (transaction: {
+          note: {
+            findMany: typeof mocks.findMany;
+            count: typeof mocks.count;
+            updateMany: typeof mocks.updateMany;
+            findFirst: typeof mocks.findFirst;
+          };
+        }) => unknown,
+      ) =>
+        callback({
+          note: {
+            findMany: mocks.findMany,
+            count: mocks.count,
+            updateMany: mocks.updateMany,
+            findFirst: mocks.findFirst,
+          },
+        }),
+    ),
     note: {
-      findMany: mocks.findMany,
       create: mocks.create,
       findFirst: mocks.findFirst,
       updateMany: mocks.updateMany,
@@ -40,47 +66,71 @@ const session = {
   expiresAt: new Date("2027-01-01T00:00:00.000Z"),
 };
 
+// CUID valid untuk pengujian API.
+const noteId = "c123456789012345678901234";
+const foreignNoteId = "c123456789012345678901235";
+
 const sampleNote = {
-  id: "note-test-001",
+  id: noteId,
   title: "Catatan Pengujian",
   category: "Akademik",
   content: "Konten untuk pengujian API.",
   userId: session.userId,
-  createdAt: new Date(),
-  updatedAt: new Date(),
+  createdAt: new Date("2026-12-21T10:00:00.000Z"),
+  updatedAt: new Date("2026-12-21T10:00:00.000Z"),
 };
 
 const context = {
-  params: Promise.resolve({ id: sampleNote.id }),
+  params: Promise.resolve({ id: noteId }),
 };
 
 const foreignContext = {
-  params: Promise.resolve({ id: "note-milik-orang-lain" }),
+  params: Promise.resolve({ id: foreignNoteId }),
 };
 
 describe("SecretNote API v1 - Notes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
-    mocks.authenticateApiRequest.mockResolvedValue({
-      session,
-      response: null,
-    });
+    mocks.readCurrentUserSession.mockResolvedValue(session);
   });
 
   it("GET /api/v1/notes - menampilkan daftar catatan pengguna", async () => {
     mocks.findMany.mockResolvedValue([sampleNote]);
+    mocks.count.mockResolvedValue(1);
 
-    const response = await getNotes();
+    const response = await getNotes(
+      new Request("http://localhost/api/v1/notes"),
+    );
 
     expect(response.status).toBe(200);
+
     expect(await response.json()).toEqual({
-      data: [{ ...sampleNote, createdAt: sampleNote.createdAt.toISOString(), updatedAt: sampleNote.updatedAt.toISOString() }],
-      meta: { total: 1 },
+      data: [
+        {
+          ...sampleNote,
+          createdAt: sampleNote.createdAt.toISOString(),
+          updatedAt: sampleNote.updatedAt.toISOString(),
+        },
+      ],
+      pagination: {
+        page: 1,
+        batas: 20,
+        total: 1,
+        totalPages: 1,
+      },
     });
-    expect(mocks.findMany).toHaveBeenCalledWith({
+
+    expect(mocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: session.userId },
+        orderBy: { updatedAt: "desc" },
+        skip: 0,
+        take: 20,
+      }),
+    );
+
+    expect(mocks.count).toHaveBeenCalledWith({
       where: { userId: session.userId },
-      orderBy: { updatedAt: "desc" },
     });
   });
 
@@ -100,33 +150,39 @@ describe("SecretNote API v1 - Notes", () => {
     const response = await createNote(request);
 
     expect(response.status).toBe(201);
-    expect((await response.json()).data.id).toBe(sampleNote.id);
-    expect(mocks.create).toHaveBeenCalledWith({
-      data: {
-        title: sampleNote.title,
-        category: sampleNote.category,
-        content: sampleNote.content,
-        userId: session.userId,
-      },
-    });
+    expect((await response.json()).data.id).toBe(noteId);
+
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          title: sampleNote.title,
+          category: sampleNote.category,
+          content: sampleNote.content,
+          userId: session.userId,
+        },
+      }),
+    );
   });
 
   it("GET /api/v1/notes/{id} - menampilkan detail catatan milik pengguna", async () => {
     mocks.findFirst.mockResolvedValue(sampleNote);
 
     const response = await getNote(
-      new Request("http://localhost/api/v1/notes/note-test-001"),
+      new Request(`http://localhost/api/v1/notes/${noteId}`),
       context,
     );
 
     expect(response.status).toBe(200);
-    expect((await response.json()).data.id).toBe(sampleNote.id);
-    expect(mocks.findFirst).toHaveBeenCalledWith({
-      where: {
-        id: sampleNote.id,
-        userId: session.userId,
-      },
-    });
+    expect((await response.json()).data.id).toBe(noteId);
+
+    expect(mocks.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: noteId,
+          userId: session.userId,
+        },
+      }),
+    );
   });
 
   it("PATCH /api/v1/notes/{id} - memperbarui catatan milik pengguna", async () => {
@@ -136,26 +192,37 @@ describe("SecretNote API v1 - Notes", () => {
       title: "Catatan Diperbarui",
     });
 
-    const request = new Request("http://localhost/api/v1/notes/note-test-001", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: "Catatan Diperbarui",
-        category: sampleNote.category,
-        content: sampleNote.content,
-      }),
-    });
+    const request = new Request(
+      `http://localhost/api/v1/notes/${noteId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Catatan Diperbarui",
+          category: sampleNote.category,
+          content: sampleNote.content,
+        }),
+      },
+    );
 
     const response = await updateNote(request, context);
 
     expect(response.status).toBe(200);
-    expect((await response.json()).data.title).toBe("Catatan Diperbarui");
+    expect((await response.json()).data.title).toBe(
+      "Catatan Diperbarui",
+    );
+
     expect(mocks.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          id: sampleNote.id,
+          id: noteId,
           userId: session.userId,
         },
+        data: expect.objectContaining({
+          signature: null,
+          signatureAlgorithm: null,
+          signingKeyId: null,
+        }),
       }),
     );
   });
@@ -164,7 +231,7 @@ describe("SecretNote API v1 - Notes", () => {
     mocks.deleteMany.mockResolvedValue({ count: 1 });
 
     const response = await deleteNote(
-      new Request("http://localhost/api/v1/notes/note-test-001", {
+      new Request(`http://localhost/api/v1/notes/${noteId}`, {
         method: "DELETE",
       }),
       context,
@@ -172,45 +239,28 @@ describe("SecretNote API v1 - Notes", () => {
 
     expect(response.status).toBe(204);
     expect(await response.text()).toBe("");
+
     expect(mocks.deleteMany).toHaveBeenCalledWith({
       where: {
-        id: sampleNote.id,
+        id: noteId,
         userId: session.userId,
       },
     });
   });
 });
+
 describe("SecretNote API v1 - Security and Error Handling", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.authenticateApiRequest.mockResolvedValue({
-      session,
-      response: null,
-    });
+    mocks.readCurrentUserSession.mockResolvedValue(session);
   });
 
   it("menolak request tanpa autentikasi dengan status 401", async () => {
-    const { NextResponse } = await import("next/server");
+    mocks.readCurrentUserSession.mockResolvedValue(null);
 
-    mocks.authenticateApiRequest.mockResolvedValue({
-      session: null,
-      response: NextResponse.json(
-        {
-          type: "about:blank",
-          title: "Unauthorized",
-          status: 401,
-          detail: "Autentikasi diperlukan.",
-        },
-        {
-          status: 401,
-          headers: {
-            "Content-Type": "application/problem+json",
-          },
-        },
-      ),
-    });
-
-    const response = await getNotes();
+    const response = await getNotes(
+      new Request("http://localhost/api/v1/notes"),
+    );
 
     expect(response.status).toBe(401);
     expect(response.headers.get("Content-Type")).toContain(
@@ -222,26 +272,30 @@ describe("SecretNote API v1 - Security and Error Handling", () => {
     mocks.findFirst.mockResolvedValue(null);
 
     const response = await getNote(
-      new Request("http://localhost/api/v1/notes/note-milik-orang-lain"),
+      new Request(
+        `http://localhost/api/v1/notes/${foreignNoteId}`,
+      ),
       foreignContext,
     );
 
     expect(response.status).toBe(404);
     expect((await response.json()).title).toBe("Not Found");
-    expect(mocks.findFirst).toHaveBeenCalledWith({
-      where: {
-        id: "note-milik-orang-lain",
-        userId: session.userId,
-      },
-    });
-  });
 
+    expect(mocks.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: foreignNoteId,
+          userId: session.userId,
+        },
+      }),
+    );
+  });
 
   it("menolak PATCH pada catatan milik pengguna lain dengan status 404", async () => {
     mocks.updateMany.mockResolvedValue({ count: 0 });
 
     const request = new Request(
-      "http://localhost/api/v1/notes/note-milik-orang-lain",
+      `http://localhost/api/v1/notes/${foreignNoteId}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -256,10 +310,11 @@ describe("SecretNote API v1 - Security and Error Handling", () => {
     const response = await updateNote(request, foreignContext);
 
     expect(response.status).toBe(404);
+
     expect(mocks.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          id: "note-milik-orang-lain",
+          id: foreignNoteId,
           userId: session.userId,
         },
       }),
@@ -271,20 +326,22 @@ describe("SecretNote API v1 - Security and Error Handling", () => {
 
     const response = await deleteNote(
       new Request(
-        "http://localhost/api/v1/notes/note-milik-orang-lain",
+        `http://localhost/api/v1/notes/${foreignNoteId}`,
         { method: "DELETE" },
       ),
       foreignContext,
     );
 
     expect(response.status).toBe(404);
+
     expect(mocks.deleteMany).toHaveBeenCalledWith({
       where: {
-        id: "note-milik-orang-lain",
+        id: foreignNoteId,
         userId: session.userId,
       },
     });
   });
+
   it("menolak payload tidak valid dengan status 422", async () => {
     const request = new Request("http://localhost/api/v1/notes", {
       method: "POST",
@@ -302,12 +359,15 @@ describe("SecretNote API v1 - Security and Error Handling", () => {
     expect(response.headers.get("Content-Type")).toContain(
       "application/problem+json",
     );
+
     expect(mocks.create).not.toHaveBeenCalled();
   });
 });
+
 describe("SecretNote API v1 - Wikipedia References", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
     mocks.authenticateApiRequest.mockResolvedValue({
       session,
       response: null,
@@ -335,28 +395,42 @@ describe("SecretNote API v1 - Wikipedia References", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    const { GET } = await import("@/app/api/v1/references/route");
+    try {
+      const { GET } = await import(
+        "@/app/api/v1/references/route"
+      );
 
-    const response = await GET(
-      new Request("http://localhost/api/v1/references?query=kriptografi"),
-    );
+      const response = await GET(
+        new Request(
+          "http://localhost/api/v1/references?query=kriptografi",
+        ),
+      );
 
-    const body = await response.json();
+      const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.meta.total).toBe(1);
-    expect(body.data[0].title).toBe("Kriptografi");
-    expect(body.data[0].source).toBe("Wikipedia");
-    expect(fetchMock).toHaveBeenCalledOnce();
+      expect(response.status).toBe(200);
+      expect(body.meta.total).toBe(1);
+      expect(body.data[0].title).toBe("Kriptografi");
+      expect(body.data[0].source).toBe("Wikipedia");
+      expect(fetchMock).toHaveBeenCalledOnce();
 
-    vi.unstubAllGlobals();
+      expect(mocks.authenticateApiRequest).toHaveBeenCalledWith(
+        "/api/v1/references",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("menolak kata kunci kosong dengan status 422", async () => {
-    const { GET } = await import("@/app/api/v1/references/route");
+    const { GET } = await import(
+      "@/app/api/v1/references/route"
+    );
 
     const response = await GET(
-      new Request("http://localhost/api/v1/references?query="),
+      new Request(
+        "http://localhost/api/v1/references?query=",
+      ),
     );
 
     expect(response.status).toBe(422);
@@ -365,20 +439,29 @@ describe("SecretNote API v1 - Wikipedia References", () => {
   it("mengembalikan status 503 ketika Wikipedia tidak tersedia", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockRejectedValue(new Error("Network unavailable")),
+      vi.fn().mockRejectedValue(
+        new Error("Network unavailable"),
+      ),
     );
 
-    const { GET } = await import("@/app/api/v1/references/route");
+    try {
+      const { GET } = await import(
+        "@/app/api/v1/references/route"
+      );
 
-    const response = await GET(
-      new Request("http://localhost/api/v1/references?query=kriptografi"),
-    );
+      const response = await GET(
+        new Request(
+          "http://localhost/api/v1/references?query=kriptografi",
+        ),
+      );
 
-    expect(response.status).toBe(503);
-    expect(response.headers.get("Content-Type")).toContain(
-      "application/problem+json",
-    );
+      expect(response.status).toBe(503);
 
-    vi.unstubAllGlobals();
+      expect(response.headers.get("Content-Type")).toContain(
+        "application/problem+json",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

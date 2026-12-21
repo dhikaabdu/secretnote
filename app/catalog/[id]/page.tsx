@@ -1,23 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { findItem, getItems } from "@/lib/data";
-
-export function generateStaticParams() {
-  return getItems().map((item) => ({ id: String(item.id) }));
-}
+import { daftarItemPublik } from "@/lib/layanan/item";
 
 export default async function CatalogItemPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  const { id: rawId } = await params;
 
-  if (!/^[1-9]\d*$/.test(id)) {
+  if (!/^[1-9]\d*$/.test(rawId)) {
     notFound();
   }
 
-  const item = findItem(Number(id));
+  const { items } = await daftarItemPublik();
+  const item = items.find(({ id }) => id === Number(rawId));
 
   if (!item) {
     notFound();
@@ -32,9 +29,9 @@ export default async function CatalogItemPage({
         ← Kembali ke katalog
       </Link>
       <article className="mt-6">
-        <p className="text-sm font-medium text-indigo-700">{item.category}</p>
-        <h1 className="mt-2 text-3xl font-bold text-slate-900">{item.title}</h1>
-        <p className="mt-4 leading-7 text-slate-600">{item.description}</p>
+        <p className="text-sm font-medium text-indigo-700">{item.kategori}</p>
+        <h1 className="mt-2 text-3xl font-bold text-slate-900">{item.judul}</h1>
+        <p className="mt-4 leading-7 text-slate-600">{item.deskripsi}</p>
       </article>
     </main>
   );
