@@ -35,6 +35,27 @@ modul kriptografi telah tersedia, isi catatan yang disimpan melalui
 Prisma belum dienkripsi secara otomatis. Modul AES-256-GCM dan Key
 Manager telah diuji melalui pengujian terpisah, termasuk pengujian
 integrasi kunci eksternal dengan fungsi enkripsi dan dekripsi.
+
+Fitur yang telah dikembangkan meliputi:
+- Dashboard dan halaman daftar catatan.
+- Halaman pembuatan catatan baru.
+- Pengelompokan catatan berdasarkan kategori.
+- Komponen antarmuka yang dapat digunakan kembali.
+- Validasi input pada formulir pembuatan catatan.
+- Server Action untuk memproses permintaan pembuatan catatan.
+- Autentikasi dan pengelolaan sesi pengguna.
+- Pembatasan akses pada halaman yang dilindungi.
+- Penyimpanan catatan menggunakan Prisma.
+- Enkripsi AES-256-GCM.
+- Pengelolaan master key eksternal.
+- Digital Signature menggunakan Ed25519.
+- Key generation, key rotation, dan key revocation.
+- Penyimpanan private key dalam bentuk terenkripsi.
+- Verifikasi tanda tangan digital pada catatan.
+
+Catatan keamanan:
+AES-256-GCM digunakan untuk melindungi private key Ed25519, bukan untuk menyatakan bahwa seluruh isi catatan di database telah dienkripsi. Digital signature digunakan untuk memverifikasi integritas dan autentisitas payload catatan.
+
 4. Kebutuhan Keamanan dan Kriptografi
 SecretNote dirancang untuk mengelola catatan digital yang berpotensi
 memuat informasi pribadi. Komponen kriptografi menggunakan AES-256-GCM
@@ -165,6 +186,53 @@ Namun, mekanisme enkripsi tersebut belum dihubungkan secara langsung
 dengan proses penyimpanan permanen isi catatan melalui Prisma. Oleh
 karena itu, belum dapat dinyatakan bahwa seluruh isi catatan yang
 tersimpan dalam aplikasi telah dienkripsi.
+
+### 5.8 Digital Signature Ed25519
+
+SecretNote mengimplementasikan digital signature menggunakan algoritma Ed25519 melalui modul bawaan node:crypto.
+
+Algoritma ini digunakan untuk memberikan verifikasi integritas dan autentisitas catatan.
+
+Pasangan kunci terdiri dari:
+- Private key: digunakan untuk menandatangani payload catatan.
+- Public key: digunakan untuk memverifikasi tanda tangan digital.
+
+Payload yang ditandatangani meliputi:
+- noteId
+- userId
+- title
+- category
+- content
+
+Payload dikonstruksi dalam format canonical agar proses signing dan verification menggunakan representasi data yang konsisten.
+
+Signature disimpan bersama catatan pada database Prisma, sedangkan public key dan private key terenkripsi disimpan pada tabel UserKey.
+
+Private key dilindungi menggunakan AES-256-GCM dengan master key eksternal.
+
+Apabila payload mengalami perubahan setelah ditandatangani, proses verifikasi signature akan gagal.
+
+### 5.9 Key Management
+
+Pengelolaan signing key menggunakan tiga status:
+
+| Status | Keterangan |
+|---|---|
+| ACTIVE | Digunakan untuk signing catatan baru |
+| RETIRED | Tidak digunakan untuk signing baru, tetapi public key tetap tersedia untuk verifikasi historis |
+| REVOKED | Kunci dicabut dan tidak boleh digunakan untuk signing baru |
+
+Fungsi pengelolaan kunci:
+- getOrCreateActiveSigningKey(): mengambil atau membuat signing key aktif.
+- rotateSigningKey(): melakukan rotasi signing key.
+- revokeSigningKey(): mencabut signing key.
+- getSigningPrivateKey(): mendekripsi private key ketika dibutuhkan.
+- createSignedNote(): membuat catatan dan tanda tangan digital dalam satu transaksi.
+
+Proses pembuatan, signing, rotasi, dan revokasi dilindungi menggunakan PostgreSQL advisory transaction lock berdasarkan userId.
+
+Public key lama tetap disimpan agar tanda tangan historis dapat diverifikasi. Status revokasi tetap harus diperiksa secara terpisah dari hasil verifikasi matematis signature.
+
 6. Pengujian Otomatis
 Pengujian otomatis menggunakan Node.js Test Runner (node:test) dan
 node:assert/strict.
@@ -194,31 +262,24 @@ eksternal untuk
 enkripsi dan
 dekripsi
 Total                                         15               15
-6.2 Pengujian aplikasi dan autentikasi
-  Kelompok                Jumlah pengujian   Hasil terakhir yang dilaporkan
-  Note Validation                        9                          9 lulus
-Authentication                        11                         11 lulus
-Password / Argon2id                    5                          5 lulus
 
-Berdasarkan hasil eksekusi yang telah dilaporkan selama pengembangan,
-total terdapat 40 pengujian lulus dari 40 pengujian. Rincian
-tersebut menggabungkan pengujian kriptografi, pengelolaan kunci,
-integrasi, validasi catatan, autentikasi, dan password. Hasil ini
-merupakan hasil pengujian modul masing-masing, bukan bukti bahwa seluruh
-alur penyimpanan catatan telah terenkripsi secara end-to-end.
-6.3 Perintah pengujian
-Perintah yang tersedia pada package.json:
-npm run test:crypto
-npm run test:key-manager
-npm run test:key-integration
-npm run test:notes
-npm run test:auth
-Pengujian password dapat dijalankan secara langsung dengan:
-node --conditions=react-server --experimental-strip-types --test --test-reporter=spec tests/password.test.ts
-Catatan: warning MODULE_TYPELESS_PACKAGE_JSON dapat muncul ketika
-Node.js memproses file TypeScript sebagai ES Module tanpa deklarasi tipe
-modul eksplisit pada package.json. Warning tersebut tidak sama dengan
-kegagalan test.
+### 6.2 Pengujian Aplikasi, Autentikasi, dan Digital Signature
+
+| Kelompok | Jumlah Pengujian | Hasil |
+|---|---:|---:|
+| AES-256-GCM | 10 | 10 lulus |
+| Ed25519 dan integrasi signature | 10 | 10 lulus |
+| Key Management | 4 | 4 lulus |
+| Key Integration | 1 | 1 lulus |
+| Note Validation | 9 | 9 lulus |
+| Authentication | 11 | 11 lulus |
+| Password / Argon2id | 5 | 5 lulus |
+| **Total** | **50** | **50 lulus** |
+
+Pengujian Ed25519 mencakup pembuatan pasangan kunci, signing, verification, perubahan payload, penggunaan kunci yang salah, validasi format signature, serta pengujian integrasi private key terenkripsi.
+
+Catatan: pengujian lifecycle key secara langsung melalui transaksi Prisma pada database pengujian terisolasi belum dilakukan. Total di atas merupakan rekapitulasi pengujian yang telah dijalankan, bukan bukti pengujian end-to-end seluruh aplikasi.
+
 7. Teknologi yang Digunakan
 - Next.js 16
 - React 19
@@ -230,8 +291,7 @@ kegagalan test.
 - Modul bawaan Node.js node:test
 - Git dan GitHub untuk pengelolaan versi kode
 8. Struktur Proyek
-Struktur utama proyek yang relevan dengan pengembangan aplikasi dan
-Tugas 2:
+Struktur utama proyek yang relevan dengan pengembangan aplikasi, implementasi keamanan Tugas 2, dan integrasi kriptografi Tugas 3:
 secretnote/
 ├── app/
 │   ├── login/
@@ -247,14 +307,23 @@ secretnote/
 ├── lib/
 │   ├── crypto.ts
 │   ├── key-manager.ts
-│   └── note-validation.ts
+│   ├── note-validation.ts
+│   ├── digital-signature.ts
+│   └── user-signing-keys.ts
+├── prisma-app/
+│   ├── migrations/
+│   └── schema.prisma
+├── generated/
+│   └── app-prisma/
 ├── tests/
 │   ├── auth.test.ts
 │   ├── crypto.test.ts
 │   ├── key-integration.test.ts
 │   ├── key-manager.test.ts
 │   ├── note-action.test.ts
-│   └── password.test.ts
+│   ├── password.test.ts
+│   ├── digital-signature.test.ts
+│   └── digital-signature-integration.test.ts
 ├── docs/
 │   └── evidence/
 ├── AI_LOG.md
@@ -311,16 +380,17 @@ docs/evidence/form-validation-empty.png -
 docs/evidence/form-validation-success.png -
 docs/evidence/lighthouse-accessibility-desktop.png -
 docs/evidence/laporan-lighthouse-secretnote.pdf
-11. Pengembangan Selanjutnya
-Pengembangan berikutnya dapat mencakup: - Integrasi AES-256-GCM ke
-proses penyimpanan dan pembacaan catatan melalui Prisma. - Penetapan
-strategi pengelolaan dan rotasi kunci untuk penggunaan aplikasi. -
-Peninjauan perlindungan metadata catatan. - Penguatan pemodelan ancaman
-dan register risiko keamanan. - Peningkatan aksesibilitas dan pengalaman
-pengguna.
 
-Fitur tersebut hanya akan dinyatakan tersedia setelah implementasi dan
-pengujiannya selesai.
+11. Pengembangan Selanjutnya
+Pengembangan aplikasi SecretNote selanjutnya dapat mencakup beberapa peningkatan berikut:
+- Integrasi enkripsi AES-256-GCM pada konten catatan: Mengintegrasikan proses enkripsi dan dekripsi konten catatan secara langsung pada proses penyimpanan dan pembacaan data melalui Prisma. Saat ini, AES-256-GCM telah digunakan untuk melindungi private key tanda tangan digital, tetapi belum diterapkan untuk mengenkripsi seluruh konten catatan di database.
+- Penguatan pengelolaan kunci digital: Melakukan pengujian lebih lanjut terhadap siklus hidup kunci Ed25519, termasuk pembuatan, penyimpanan, rotasi, dan pencabutan kunci pada lingkungan database pengujian terisolasi.
+- Validasi status kunci saat verifikasi: Memastikan status kunci (ACTIVE, RETIRED, atau REVOKED) menjadi bagian dari kebijakan kepercayaan saat memverifikasi tanda tangan digital, sehingga hasil verifikasi kriptografis dapat dibedakan dari status kepercayaan terhadap kunci.
+- Perlindungan metadata catatan: Meninjau potensi paparan informasi seperti judul, kategori, identitas pengguna, dan waktu pembuatan catatan.
+- Penguatan pemodelan ancaman dan register risiko keamanan: Mengidentifikasi potensi ancaman, mengevaluasi dampak dan kemungkinan risiko, serta menetapkan langkah mitigasi yang sesuai.
+- Penguatan mekanisme pencadangan dan pemulihan kunci: Menyusun prosedur backup dan recovery master key agar data yang dilindungi tetap dapat diakses ketika terjadi kehilangan atau kerusakan kunci.
+- Peningkatan aksesibilitas dan pengalaman pengguna: Menyempurnakan antarmuka, pesan kesalahan, serta informasi status tanda tangan digital agar lebih mudah dipahami pengguna.
+Fitur atau peningkatan tersebut hanya akan dinyatakan tersedia setelah implementasi, pengujian, dan verifikasi yang sesuai selesai dilakukan.
 12. Proyek Terpadu Mata Kuliah
 SecretNote merupakan proyek individual yang dikembangkan secara bertahap
 untuk tiga mata kuliah:
